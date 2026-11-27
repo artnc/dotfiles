@@ -187,9 +187,10 @@ bindsym Control+Mod1+e exec sleep 0.3 && wtype $(printf %s YXJ0Y2hhaWRhcnVuQGdtY
 bindsym --no-repeat F1 exec vocalinux --start
 bindsym --release F1 exec vocalinux --stop
 
-# Dismiss notification, or show the previous one again
+# Dismiss notification, show the previous one again, or pick an action or URL
 bindsym $mod+grave exec dunstctl close
 bindsym $mod+Shift+grave exec dunstctl history-pop
+bindsym $mod+Control+grave exec dunstctl context
 
 # Start Waybar instead of swaybar since swaybar can't open tray icons' menus
 bar {

@@ -2,17 +2,23 @@
 # https://dunst-project.org/documentation/
 
 [global]
-corner_radius = 0
+corner_radius = 10
+# Pick actions and URLs for `dunstctl context` with fuzzel, since the default
+# `/usr/bin/dmenu` isn't installed
+dmenu = fuzzel --dmenu
 enable_recursive_icon_lookup = true
 # Show on the monitor with keyboard focus instead of always the primary
 follow = keyboard
 font = Adwaita Sans 12
 format = "<b>%s</b>\n%b"
-frame_width = 2
+frame_width = 0
 gap_size = 8
 horizontal_padding = 12
-icon_corner_radius = 0
+# Round icons to match the rounded notifications
+icon_corner_radius = 6
 icon_theme = Adwaita
+# Keep notifications on screen while I'm away so that I see them when I return
+idle_threshold = 2m
 max_icon_size = 48
 # Leave equal 12px gaps from the screen's right edge and from Waybar's bottom
 # edge. Sway already places dunst below Waybar's exclusive zone, so the old 32px
@@ -22,22 +28,27 @@ origin = top-right
 padding = 10
 # Hide the "(A)" and "(U)" title prefixes for notifications with actions or URLs
 show_indicators = no
-width = (200, 500)
+width = 300
 
-# Use Modus Vivendi colors to match Ghostty: `bg-active`, `bg-blue-intense`, and
+# Dunst rejects this option in `[global]` until it's no longer experimental
+[experimental]
+# Don't time out a notification while the pointer is over it
+pause_on_mouse_over = true
+
+# Use Modus Vivendi colors to match Ghostty: `bg-active`, `bg-completion`, and
 # `red` from `modus-themes-vivendi-palette` with white or black text for at
-# least 7:1 contrast. Frames are each background darkened to 40%
+# least 7:1 contrast
 # https://github.com/protesilaos/modus-themes/blob/main/modus-themes.el
 [urgency_low]
 background = "#535353"
 foreground = "#ffffff"
-frame_color = "#212121"
 timeout = 3
 
+# Use `bg-completion` instead of `bg-blue-intense` (`#1640b0`), which is too
+# saturated and looks jarring
 [urgency_normal]
-background = "#1640b0"
+background = "#2f447f"
 foreground = "#ffffff"
-frame_color = "#091a46"
 highlight = "#ffffff"
 timeout = 5
 
@@ -45,6 +56,5 @@ timeout = 5
 [urgency_critical]
 background = "#ff5f59"
 foreground = "#000000"
-frame_color = "#662624"
 highlight = "#000000"
 timeout = 0
