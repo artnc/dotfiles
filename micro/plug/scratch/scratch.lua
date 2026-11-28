@@ -1,5 +1,5 @@
 -- Persistent scratch buffers that survive editor restarts, like VSCode's
--- untitled tabs. Each scratch buffer is a real file; contents auto-save
+-- untitled tabs. Each scratch buffer is a real file. Contents auto-save
 -- (throttled) and on quit, and scratch buffers reopen as tabs on the next launch
 local micro = import("micro")
 local config = import("micro/config")
@@ -7,10 +7,10 @@ local buffer = import("micro/buffer")
 local os = import("os")
 local filepath = import("path/filepath")
 
--- Scratch files are namespaced by micro's launch directory so each directory
--- restores only the buffers created there. The cwd is mirrored as nested subdirs
--- under the root (filepath.Join folds the absolute cwd into path components, and
--- collapses the leading slash), so distinct cwds never collide
+-- Scratch files are namespaced by micro's launch directory so that each
+-- directory restores only the buffers created there. The cwd is mirrored as
+-- nested subdirs under the root (filepath.Join folds the absolute cwd into path
+-- components, and collapses the leading slash), so distinct cwds never collide
 local SCRATCH_ROOT = filepath.Join(config.ConfigDir, "scratch")
 -- Bind to a local first: os.Getwd also returns an error, which would otherwise
 -- expand as a stray extra argument to filepath.Join
@@ -18,8 +18,10 @@ local cwd = os.Getwd()
 local SCRATCH_DIR = filepath.Join(SCRATCH_ROOT, cwd)
 -- Where micro keeps its own crash backups, i.e. the default of its `backupdir`
 local BACKUP_DIR = filepath.Join(config.ConfigDir, "backups")
-local SAVE_NS = 2000000000 -- edited scratch buffers are flushed at most this often (2s)
-local savePending = false  -- true while a flush timer is armed
+-- Edited scratch buffers are flushed at most this often (2s)
+local SAVE_NS = 2000000000
+-- True while a flush timer is armed
+local savePending = false
 
 local function isScratch(buf)
   return buf.AbsPath ~= "" and filepath.Dir(buf.AbsPath) == SCRATCH_DIR
@@ -32,7 +34,7 @@ local function scratchNum(name)
 end
 
 -- A "blank" tab (no file, unmodified, empty) is safe to reuse in place, matching
--- VSCode reusing its empty untitled tab; same rule as the tabs plugin
+-- VSCode reusing its empty untitled tab (same rule as the tabs plugin)
 local function isBlank(buf)
   return buf.Path == "" and not buf:Modified() and buf:LinesNum() == 1 and buf:Line(0) == ""
 end
@@ -135,10 +137,10 @@ local function eachScratchBuf(fn)
   end
 end
 
--- Recursively delete empty dirs anywhere under SCRATCH_ROOT (post-order), so a
--- cwd's whole mirror chain vanishes once its last scratch file is gone. Other
--- cwds' (and other running instances') non-empty dirs are skipped: os.Remove
--- only succeeds on an empty dir. The root itself is always kept
+-- Recursively delete empty dirs anywhere under SCRATCH_ROOT (post-order), so
+-- that a cwd's whole mirror chain vanishes once its last scratch file is gone.
+-- Other cwds' (and other running instances') non-empty dirs are skipped:
+-- os.Remove only succeeds on an empty dir. The root itself is always kept
 local function pruneEmptyDirs(dir)
   dir = dir or SCRATCH_ROOT
   local entries = os.ReadDir(dir)
@@ -155,9 +157,10 @@ local function pruneEmptyDirs(dir)
   end
 end
 
--- Flush edited scratch buffers; an emptied scratch is discarded (file removed)
--- so blank scratch buffers never persist, matching VSCode untitled tabs. Pruning
--- after removals reclaims dirs left empty by this (or another instance's) delete
+-- Flush edited scratch buffers. An emptied scratch is discarded (file removed)
+-- so that blank scratch buffers never persist, matching VSCode untitled tabs.
+-- Pruning after removals reclaims dirs left empty by this (or another
+-- instance's) delete
 local function saveScratch()
   local removed = false
   eachScratchBuf(function(buf)
@@ -170,7 +173,7 @@ local function saveScratch()
       setDisplayName(buf)
     end
   end)
-  -- A dir can only be emptied by a removal, so skip the tree walk otherwise; this
+  -- A dir can only be emptied by a removal, so skip the tree walk otherwise. This
   -- keeps the 2s throttled auto-save from re-scanning the tree on every keystroke
   if removed then
     pruneEmptyDirs()
@@ -218,14 +221,14 @@ local function restoreScratch()
   if err ~= nil then
     return
   end
-  -- Skip files already open so re-running on a config reload (which re-invokes
-  -- init) doesn't duplicate tabs: NewBufferFromFile dedups the buffer, but
-  -- NewTabCmd still adds a second tab pointing at it
+  -- Skip files already open so that re-running on a config reload (which
+  -- re-invokes init) doesn't duplicate tabs: NewBufferFromFile dedups the
+  -- buffer, but NewTabCmd still adds a second tab pointing at it
   local open = {}
   eachScratchBuf(function(buf)
     open[buf.AbsPath] = true
   end)
-  -- Entries also include child mirror-dirs of deeper cwds; keep only this dir's
+  -- Entries also include child mirror-dirs of deeper cwds. Keep only this dir's
   -- own Untitled-N files
   local nums = {}
   for i = 1, #entries do
@@ -254,7 +257,7 @@ function onAnyEvent()
   if bp == nil or bp.Buf == nil or not isScratch(bp.Buf) or not bp.Buf:Modified() then
     return
   end
-  -- Now modified, so micro shows its own "+"; drop ours so it isn't doubled
+  -- micro shows its own "+" once modified. Drop ours so that it isn't doubled
   setDisplayName(bp.Buf)
   if savePending then
     return
@@ -266,7 +269,7 @@ function onAnyEvent()
   end)
 end
 
--- Flush before a single tab close (preQuit) or a full quit (preQuitAll);
+-- Flush before a single tab close (preQuit) or a full quit (preQuitAll).
 -- saveScratch prunes any dir its removals leave empty
 function preQuit(bp)
   saveScratch()
@@ -276,12 +279,14 @@ end
 preQuitAll = preQuit
 
 -- Prompt Save As for a scratch pane (VSCode untitled behavior). On success drop
--- the hidden backing file and clear the Untitled name so it becomes an ordinary
--- file; `andThen` runs after, to chain prompts in Save All
+-- the hidden backing file (and any dir it empties) and clear the Untitled name
+-- so that it becomes an ordinary file. `andThen` runs after, to chain prompts
+-- in Save All
 local function promoteScratch(pane, andThen)
   local oldPath = pane.Buf.AbsPath
   pane:SaveAsCB("Save", function()
     removeScratch(oldPath)
+    pruneEmptyDirs()
     pane.Buf:SetName("")
     if andThen ~= nil then
       andThen()
@@ -302,14 +307,14 @@ end
 -- Prompt to save a scratch buffer before its tab closes, VSCode untitled style.
 -- Returns false when bp isn't a scratch pane, so the caller closes it normally.
 -- For a scratch pane it shows an async Y/N prompt and returns true: "no" discards
--- the hidden file, "yes" saves to a real path (promoting it out of scratch so the
--- hidden file is no longer used), "esc" leaves the tab open. onClose runs after a
--- save or discard, to perform the actual close
+-- the hidden file, "yes" saves to a real path (promoting it out of scratch so
+-- that the hidden file is no longer used), "esc" leaves the tab open. onClose
+-- runs after a save or discard, to perform the actual close
 function promptClose(bp, onClose)
   if not isScratch(bp.Buf) then
     return false
   end
-  -- An empty scratch (no real content) needs no save prompt; just discard it
+  -- An empty scratch (no real content) needs no save prompt, so just discard it
   if isEmpty(bp.Buf) then
     discardScratch(bp, onClose)
     return true
@@ -327,9 +332,9 @@ function promptClose(bp, onClose)
 end
 
 -- A manual save (Ctrl-S) of a scratch buffer must not write the hidden scratch
--- file. Returning false cancels that default; promoteScratch prompts for a real
--- path instead. Our throttled persistence uses Buffer:AutoSave, not this action,
--- so it isn't intercepted
+-- file. Returning false cancels that default, and promoteScratch prompts for a
+-- real path instead. Our throttled persistence uses Buffer:AutoSave, not this
+-- action, so it isn't intercepted
 function preSave(bp)
   if not isScratch(bp.Buf) then
     return true
@@ -340,8 +345,8 @@ end
 
 -- Save All: VSCode prompts Save As for each untitled. Save real files directly,
 -- then chain a Save-As prompt per scratch buffer (the InfoBar shows one prompt
--- at a time); cancel the native Save All so scratch buffers aren't dumped to
--- their hidden path
+-- at a time). Cancel the native Save All so that scratch buffers aren't dumped
+-- to their hidden path
 function preSaveAll(bp)
   local scratchPanes = {}
   local seen = {}

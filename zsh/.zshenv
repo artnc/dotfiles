@@ -1,4 +1,8 @@
-# Doing this here instead of in .zshrc so Claude Code can run node etc
+# Drop duplicate PATH entries, which nested shells and re-sourcing .zshrc via
+# `z` add, since init commands such as the one below prepend to PATH each time
+typeset -U path
+
+# Doing this here instead of in .zshrc so that Claude Code can run node etc
 if [[ -d "${HOME}/.local/share/mise/shims" ]]; then
   export PATH="${HOME}/.local/share/mise/shims:${PATH}"
 fi

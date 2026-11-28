@@ -1,4 +1,5 @@
--- Reflow the comment/paragraph at the cursor at the colorcolumn width, matching VSCode's Rewrap extension behavior
+-- Reflow the comment/paragraph at the cursor at the colorcolumn width, matching the behavior of
+-- VSCode's Rewrap extension
 local micro = import("micro")
 local config = import("micro/config")
 local buffer = import("micro/buffer")
@@ -7,7 +8,9 @@ local util = import("micro/util")
 local PREFIX_PATTERNS = {
   "^(%s*//+%s*)",
   "^(%s*/%*+%s*)",
-  "^(%s*%*+%s*)",
+  -- Require indent before a bare `*` (as in ` * ` block comment lines) so that
+  -- Markdown bold text and bullets don't count as comment prefixes
+  "^(%s+%*+%s*)",
   "^(%s*#+%s*)",
   "^(%s*%-%-+%s*)",
   "^(%s*;+%s*)",
@@ -41,9 +44,16 @@ end
 function rewrapcomment(bp)
   local buf = bp.Buf
   local cur_row = buf:GetActiveCursor().Loc.Y
-  local prefix = detect_prefix(getline(buf, cur_row))
+  local line = getline(buf, cur_row)
+  local prefix = detect_prefix(line)
   if prefix == nil then
     micro.InfoBar():Error("No comment prefix on this line")
+    return
+  end
+  -- A prefix-only line separates paragraphs (see find_boundary), so rewrapping
+  -- from it would merge the paragraphs above and below and delete the separator
+  if #line <= #prefix then
+    micro.InfoBar():Error("No comment text on this line")
     return
   end
   local start_row = find_boundary(buf, cur_row, -1, prefix)
@@ -53,7 +63,8 @@ function rewrapcomment(bp)
   local last_line_len
   for r = start_row, stop_row do
     local line = getline(buf, r)
-    last_line_len = #line
+    -- Count chars since Loc X is a char index, not a byte offset
+    last_line_len = util.CharacterCountInString(line)
     for w in line:sub(#prefix + 1):gmatch("%S+") do
       table.insert(words, w)
     end
@@ -62,20 +73,24 @@ function rewrapcomment(bp)
   local wrap_col = bp.Buf.Settings["colorcolumn"]
   if wrap_col == nil or wrap_col == 0 then wrap_col = 80 end
 
+  -- Measure in chars, not bytes (Lua's `#`), so that non-ASCII text such as "→"
+  -- doesn't wrap early
   local new_lines = {}
   local cur_words = {}
-  local cur_len = #prefix
+  local prefix_len = util.CharacterCountInString(prefix)
+  local cur_len = prefix_len
   for _, w in ipairs(words) do
+    local w_len = util.CharacterCountInString(w)
     if #cur_words == 0 then
       cur_words[1] = w
-      cur_len = #prefix + #w
-    elseif cur_len + 1 + #w > wrap_col then
+      cur_len = prefix_len + w_len
+    elseif cur_len + 1 + w_len > wrap_col then
       table.insert(new_lines, prefix .. table.concat(cur_words, " "))
       cur_words = {w}
-      cur_len = #prefix + #w
+      cur_len = prefix_len + w_len
     else
       table.insert(cur_words, w)
-      cur_len = cur_len + 1 + #w
+      cur_len = cur_len + 1 + w_len
     end
   end
   if #cur_words > 0 then

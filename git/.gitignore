@@ -18,7 +18,7 @@
 # than installing each project's required NPM packages separately but had the
 # minor disadvantage of exposing my list of packages (via the ~/package.json
 # checked into my public dotfiles repo) and the major disadvantage of globally
-# supporting only one version per package.
+# supporting only one version per package
 node_modules/
 
 # Claude stuff

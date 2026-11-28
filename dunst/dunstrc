@@ -36,7 +36,7 @@ width = 300
 pause_on_mouse_over = true
 
 # Use Modus Vivendi colors to match Ghostty: `bg-active`, `bg-completion`, and
-# `red` from `modus-themes-vivendi-palette` with white or black text for at
+# `bg-red-intense` from `modus-themes-vivendi-palette` with white text for at
 # least 7:1 contrast
 # https://github.com/protesilaos/modus-themes/blob/main/modus-themes.el
 [urgency_low]
@@ -54,7 +54,7 @@ timeout = 5
 
 # Keep critical notifications (e.g. low battery) until I dismiss them
 [urgency_critical]
-background = "#ff5f59"
-foreground = "#000000"
-highlight = "#000000"
+background = "#9d1f1f"
+foreground = "#ffffff"
+highlight = "#ffffff"
 timeout = 0

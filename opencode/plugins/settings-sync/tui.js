@@ -46,7 +46,9 @@ export default {
       "cli.json"
     );
     let pending = Promise.resolve();
-    let previous = JSON.parse(await readFile(source, "utf8"));
+    // Start without a baseline if OpenCode hasn't written cli.json yet (e.g. on
+    // a fresh machine), since diffing against `{}` would copy every default
+    let previous = await readFile(source, "utf8").then(JSON.parse, () => null);
     const reportError = error =>
       ctx.ui.toast.show({
         message: `Couldn't sync OpenCode settings to dotfiles: ${error.message}`,
@@ -64,6 +66,10 @@ export default {
       pending = pending
         .then(async () => {
           const next = JSON.parse(await readFile(source, "utf8"));
+          if (!previous) {
+            previous = next;
+            return;
+          }
           const text = await readFile(target, "utf8");
           const updated = `${JSON.stringify(
             mergeChanges(JSON.parse(text), previous, next),

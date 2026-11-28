@@ -186,6 +186,12 @@ else
   ensure_symlink yay/config.json ~/.config/yay/config.json
   ensure_symlink zsh/.zprofile ~/.zprofile
 fi
+# Point `~/git/dotfiles` at this repo, since Codespaces clones it elsewhere but
+# hooks and scripts (e.g. in `claude/settings.json` and `tmux/.tmux.conf`)
+# hardcode that path
+if [[ -n ${CODESPACES:-} ]]; then
+  ensure_symlink . ~/git/dotfiles
+fi
 ensure_symlink antigravity/hooks.json ~/.gemini/config/hooks.json
 # Antigravity's settings list each OS's absolute paths, since its sandbox fails
 # every command with "readwrite ~/.cache/mise: non-absolute file path". They use
@@ -290,7 +296,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   if [[ "$(uname -m)" == x86_64 ]]; then
     pkgs+=(antigravity-cli claude-code reflector)
   fi
-  # pi isn't packaged: `npm install -g @mariozechner/pi-coding-agent`
+  # pi isn't packaged: `npm install -g @earendil-works/pi-coding-agent`
 
   # List packages for graphical machines. Detect them by `sway` (or by
   # `xorg-server` on machines that I haven't moved to Sway yet) rather than
@@ -301,6 +307,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       adwaita-fonts # Provides Adwaita Sans, which dunst and fontconfig use
       alsa-utils
       brightnessctl
+      chromium # Playwright MCP's browser. See `PLAYWRIGHT_MCP_EXECUTABLE_PATH` in `claude/settings.json`
       cliphist
       dex
       docker
@@ -323,6 +330,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       noto-fonts
       noto-fonts-cjk
       noto-fonts-emoji
+      npm # Provides the `npx` that Claude Code's Playwright MCP runs
       pacgraph
       pipewire
       pipewire-alsa
@@ -548,25 +556,7 @@ else
   fi
 fi
 
-# micro and yazi don't auto-install plugins/extensions
-if command -v micro > /dev/null; then
-  while read -r repo_url; do
-    # repo.json is an array for hosted plugins but an object for vendored ones.
-    # Tolerate non-JSON responses so that `set -e` doesn't abort the script
-    plugin_name="$(curl -fsSL "${repo_url}" | jq -r 'if type == "array" then .[].Name else .Name end' || true)"
-    if [[ -z ${plugin_name} ]]; then
-      logE "Couldn't resolve micro plugin name from ${repo_url}"
-      continue
-    elif [[ -d ~/.config/micro/plug/${plugin_name} ]]; then
-      logI "Found existing micro ${plugin_name} plugin"
-    else
-      logI "Installing micro ${plugin_name} plugin..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        micro -plugin install "${plugin_name}" || logE "Failed to install micro ${plugin_name} plugin"
-      fi
-    fi
-  done < <(jq -r '.pluginrepos[]?' micro/settings.json)
-fi
+# yazi doesn't auto-install flavors
 if command -v ya > /dev/null; then
   while read -r dep; do
     flavor_name="${dep##*[:/]}"

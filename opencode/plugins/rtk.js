@@ -10,7 +10,8 @@ export default {
         return;
       }
 
-      // Bound RTK's runtime so that a hung helper can't freeze the shared server
+      // Bound RTK's runtime so that a hung helper can't freeze the shared
+      // server
       const result = spawnSync("rtk", ["hook", "check", event.input.command], {
         encoding: "utf8",
         killSignal: "SIGKILL",

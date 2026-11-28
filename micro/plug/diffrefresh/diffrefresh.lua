@@ -16,11 +16,12 @@ local function refresh_diff_base(buf)
     return
   end
   local dir_name, file_name = filepath.Split(buf.AbsPath)
-  -- mirror the bundled diff plugin: base is the file's contents at git HEAD,
-  -- falling back to the buffer itself (no markers) when not under git
+  -- mirror the bundled diff plugin: base is the file's contents at git HEAD.
+  -- Outside git, keep the base that it set on open. Resetting it to the current
+  -- buffer would wipe the unsaved-change markers on every pane switch
   local diff_base, git_err = shell.ExecCommand("git", "-C", dir_name, "show", "HEAD:./" .. file_name)
   if git_err ~= nil then
-    diff_base = buf:Bytes()
+    return
   end
   buf:SetDiffBase(diff_base)
 end
@@ -30,7 +31,7 @@ function onSave(bp)
   refresh_diff_base(bp.Buf)
 end
 
--- refresh when switching to a tab/split (catches commits made elsewhere); drop
+-- refresh when switching to a tab/split (catches commits made elsewhere). Drop
 -- this hook if the synchronous `git show` ever makes pane switches feel laggy
 function onSetActive(bp)
   refresh_diff_base(bp.Buf)

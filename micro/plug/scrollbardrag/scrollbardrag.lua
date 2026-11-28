@@ -4,28 +4,28 @@
 -- the cursor. So we intercept MouseLeft/MouseLeftDrag/MouseLeftRelease and act on
 -- the scrollbar column ourselves, scrolling the viewport (cursor stays put)
 -- instead of moving the cursor:
---   - Grabbing the thumb scrolls so its top tracks the mouse, preserving the
---     grab offset, so the thumb stays put on mouse-down and only moves with the
---     drag (it never jumps to center on the click)
+--   - Grabbing the thumb scrolls so that its top tracks the mouse, preserving
+--     the grab offset, so the thumb stays put on mouse-down and only moves with
+--     the drag (it never jumps to center on the click)
 --   - A click on the empty track pages toward the click, like a GUI scrollbar
 --
 -- Geometry mirrors BufWindow.displayScrollBar in bufwindow.go: the bar is the
 -- window's last column (X+Width-1), shown only when LinesNum > Height, with its
 -- thumb top at Y + StartLine.Line/LinesNum*Height and height Height/LinesNum*
--- Height (min 1), in window rows. ScrollAdjust() re-clamps at EOF so a drag
--- can't overscroll, matching the nooverscroll plugin
+-- Height (min 1), in window rows. ScrollAdjust() re-clamps at EOF so that a
+-- drag can't overscroll, matching the nooverscroll plugin
 local buffer = import("micro/buffer")
 
 -- Gesture state, owned from a scrollbar-column press until its release. `captured`
--- swallows the whole gesture so a drag that strays off the column never starts a
--- text selection. `grab` is the offset (mouse row minus thumb top) when the press
--- landed on the thumb, or nil when it landed on the empty track (a track press
--- pages on click but never drags)
+-- swallows the whole gesture so that a drag that strays off the column never
+-- starts a text selection. `grab` is the offset (mouse row minus thumb top)
+-- when the press landed on the thumb, or nil when it landed on the empty track
+-- (a track press pages on click but never drags)
 local captured = false
 local grab = nil
 
 -- Scrollbar geometry for the current view. Returns the window view, buffer line
--- count, bar column, thumb top row, and thumb height (in window rows); or nil if
+-- count, bar column, thumb top row, and thumb height (in window rows), or nil if
 -- the bar isn't shown because the buffer fits in the window
 local function bar(bp)
   local v = bp:GetView()
@@ -67,7 +67,7 @@ function press(bp, e)
   return true
 end
 
--- Bound to MouseLeftDrag before MouseDrag. Drag the grabbed thumb; otherwise
+-- Bound to MouseLeftDrag before MouseDrag. Drag the grabbed thumb. Otherwise
 -- swallow the gesture (track press) or fall through to normal selection
 function drag(bp, e)
   if not captured then
@@ -79,12 +79,13 @@ function drag(bp, e)
   local _, my = e:Position()
   local v, lines = bar(bp)
   if v then
-    -- Scroll so the thumb top tracks the mouse, preserving the grab offset.
-    -- Inverts displayScrollBar's barstart: line = (toprow - Y) / Height * LinesNum
+    -- Scroll so that the thumb top tracks the mouse, preserving the grab
+    -- offset. Inverts displayScrollBar's barstart:
+    -- line = (toprow - Y) / Height * LinesNum
     local line = math.max(0, math.floor((my - grab - v.Y) / v.Height * lines))
     v.StartLine = bp:SLocFromLoc(buffer.Loc(0, line))
     bp:SetView(v)
-    -- Pin the last line to the bottom edge so the drag can't scroll past EOF
+    -- Pin the last line to the bottom edge so that the drag can't pass EOF
     bp:ScrollAdjust()
   end
   return true

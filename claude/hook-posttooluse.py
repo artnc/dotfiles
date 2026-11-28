@@ -11,7 +11,32 @@ file = tool_input["file_path"]
 # but leave over-long comments untouched, so we only flag comment lines
 js = file.endswith((".cjs", ".js", ".jsx", ".mjs", ".ts", ".tsx"))
 limit = 80 if js else 100
-markers = ("//", "/*", "*") if js else ("#",)
+if js or file.endswith(
+    (
+        ".c",
+        ".cc",
+        ".cpp",
+        ".cs",
+        ".css",
+        ".go",
+        ".h",
+        ".java",
+        ".kt",
+        ".kts",
+        ".less",
+        ".rs",
+        ".scss",
+        ".swift",
+    )
+):
+    markers = ("//", "/*", "*")
+elif file.endswith(".lua"):
+    markers = ("--",)
+elif file.endswith((".markdown", ".md")):
+    # Markdown `#` lines are headings, which can't wrap
+    sys.exit(0)
+else:
+    markers = ("#",)
 
 # Read edit text, written file text, or zero-based line numbers from patch tools
 new_text = tool_input.get("new_string") or ""
@@ -20,10 +45,10 @@ touched_lines = tool_input.get("touched_lines", [])
 if not (new_text or written or touched_lines):
     sys.exit(0)
 
-# Read the post-edit file
+# Read the post-edit file. Skip unreadable and non-UTF-8 (e.g. UTF-16) files
 try:
     content = open(file, encoding="utf-8").read()
-except OSError:
+except (OSError, UnicodeDecodeError):
     sys.exit(0)
 lines = content.split("\n")
 

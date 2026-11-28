@@ -30,19 +30,25 @@ function sortlines(bp)
   else
     start_row = 0
     stop_row = buf:LinesNum() - 1
+    -- Skip the empty last line that a trailing newline leaves, which would
+    -- otherwise sort to the top
+    if stop_row > 0 and util.String(buf:LineBytes(stop_row)) == "" then
+      stop_row = stop_row - 1
+    end
   end
 
-  -- Collect the full lines in range, tracking the last line's length for Replace
+  -- Collect the full lines in range, tracking the last line's length for Replace.
+  -- Count chars since Loc X is a char index, not a byte offset
   local lines = {}
   local last_line_len
   for r = start_row, stop_row do
     local line = util.String(buf:LineBytes(r))
-    last_line_len = #line
+    last_line_len = util.CharacterCountInString(line)
     lines[#lines + 1] = line
   end
 
-  -- Sort by raw byte order so it's case-sensitive: uppercase (ASCII 65-90) sorts
-  -- before lowercase (97-122), e.g. "B" before "a"
+  -- Sort by raw byte order so that it's case-sensitive: uppercase (ASCII 65-90)
+  -- sorts before lowercase (97-122), e.g. "B" before "a"
   table.sort(lines)
 
   buf:Replace(buffer.Loc(0, start_row), buffer.Loc(last_line_len, stop_row), table.concat(lines, "\n"))

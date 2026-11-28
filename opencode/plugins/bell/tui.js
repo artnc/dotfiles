@@ -7,13 +7,14 @@ export default {
     // Deduplicate terminal events and requests replayed after reconnecting
     const sounded = new Set();
     const ring = (sessionID, key) => {
-      // Scope shared events to this TUI's displayed session and skip replays
+      // Scope shared events to this TUI's displayed session and skip replays.
+      // Walk up from subagents since a blocked subagent also blocks its parent
       const route = ctx.ui.router.current();
-      if (
-        route.type !== "session" ||
-        route.sessionID !== sessionID ||
-        sounded.has(key)
-      ) {
+      let id = sessionID;
+      while (id && id !== route.sessionID) {
+        id = ctx.data.session.get(id)?.parentID;
+      }
+      if (route.type !== "session" || !id || sounded.has(key)) {
         return;
       }
       sounded.add(key);

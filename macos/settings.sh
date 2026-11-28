@@ -39,18 +39,20 @@ defaults write com.apple.menuextra.clock ShowSeconds -bool true                 
 defaults write com.apple.screencapture location -string "/private/tmp"                                              # Save screenshots to /tmp instead of Desktop
 defaults write com.apple.spaces spans-displays -bool true                                                           # All displays share one space (disable "Displays have separate Spaces")
 
-# Disable hotkeys
-hotkeys_plist="${HOME}/Library/Preferences/com.apple.symbolichotkeys.plist"
+# Disable hotkeys. Write via `defaults` instead of PlistBuddy, since cfprefsd
+# caches the plist and can overwrite direct edits to the file. This also creates
+# the `AppleSymbolicHotKeys` dict if it's missing, where PlistBuddy's `Add` fails
 disable_hotkey() {
-  /usr/libexec/PlistBuddy -c "Delete :AppleSymbolicHotKeys:${1}" "${hotkeys_plist}" 2> /dev/null || true
-  /usr/libexec/PlistBuddy \
-    -c "Add :AppleSymbolicHotKeys:${1} dict" \
-    -c "Add :AppleSymbolicHotKeys:${1}:enabled bool false" \
-    "${hotkeys_plist}"
+  defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "${1}" '<dict><key>enabled</key><false/></dict>'
 }
-for key in 15 16 17 18 19 20 21 22 23 24 25 26; do
+# IDs aren't documented, but many dotfiles agree on them, e.g.
+# https://gist.github.com/mattrighetti/24b02c00c8a3a53966bc04f7305f99aa
+for key in {118..129}; do
   disable_hotkey "${key}" # Ctrl+1 through Ctrl+12 (switch to desktop N)
 done
-disable_hotkey 32  # Ctrl+Left Arrow (move left a space)
-disable_hotkey 33  # Ctrl+Right Arrow (move right a space)
-disable_hotkey 164 # Spotlight search
+disable_hotkey 64 # Spotlight search
+disable_hotkey 79 # Ctrl+Left Arrow (move left a space)
+disable_hotkey 81 # Ctrl+Right Arrow (move right a space)
+
+# Reload keyboard shortcuts and trackpad settings without logging out
+/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u

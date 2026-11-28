@@ -5,14 +5,14 @@
 set -e
 
 # Window-local state stores "<original-layout>|<micro-pane-id>" while active, so
-# the next invocation knows what to tear down and restore
+# that the next invocation knows what to tear down and restore
 state_var='@micro_wrap_state'
 saved=$(tmux show -wqv "${state_var}")
 
 # Restore path: state present and saved pane still exists => micro is open, so
 # kill it and replay the saved layout. If the saved pane is gone (user quit
 # micro manually), the state is stale: clear it and fall through to activation
-# so a single keypress reopens micro instead of just clearing state
+# so that a single keypress reopens micro instead of just clearing state
 if [[ -n ${saved} ]]; then
   saved_layout="${saved%%|*}"
   micro_pane_id="${saved##*|}"

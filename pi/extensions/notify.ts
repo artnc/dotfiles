@@ -1,7 +1,7 @@
 /**
- * Port of opencode/plugins/notify.js: show a desktop notification and ring
- * the terminal bell when pi finishes a turn. Pi has no permission prompts, so
- * unlike the opencode version there is no "needs input" case
+ * Port of claude/hook-stop.sh: show a desktop notification and ring the
+ * terminal bell when pi finishes a turn. Pi has no permission prompts, so
+ * unlike the Claude version there is no "needs input" case
  */
 import { basename } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";

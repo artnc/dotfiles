@@ -22,13 +22,14 @@ export default (pi: ExtensionAPI) => {
   pi.on("before_agent_start", event => ({
     systemPrompt: [
       event.systemPrompt,
-      // Expand Claude-style `@path` include lines one level deep
+      // Expand Claude-style `@path` include lines one level deep, including
+      // `@~/...` paths, which Node doesn't resolve on its own
       ...[
         `${homedir()}/.claude/CLAUDE.md`,
         `${homedir()}/.config/opencode/AGENTS.md`,
       ].map(file =>
         read(file).replace(/^@(\S+)$/gm, (_, ref) =>
-          read(resolve(dirname(file), ref)),
+          read(resolve(dirname(file), ref.replace(/^~(?=\/)/, homedir()))),
         ),
       ),
     ]

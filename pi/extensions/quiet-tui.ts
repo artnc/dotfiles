@@ -62,9 +62,9 @@ export default () => {
       : render.call(this, width);
   };
 
-  // Drop thinking blocks before rendering so a thinking-only turn renders zero
-  // lines instead of the placeholder. Only while hidden, and restore the full
-  // message afterward, so Ctrl+T can still reveal thinking on demand
+  // Drop thinking blocks before rendering so that a thinking-only turn renders
+  // zero lines instead of the placeholder. Only while hidden, and restore the
+  // full message afterward, so that Ctrl+T can still reveal thinking on demand
   const updateContent = AssistantMessageComponent.prototype.updateContent;
   AssistantMessageComponent.prototype.updateContent = function (
     message,
@@ -136,7 +136,7 @@ export default () => {
       width,
     );
 
-    // Round the raw total so Pi's three-decimal output can't double-round it
+    // Round the raw total so that Pi's 3-decimal output can't double-round it
     const match = lines[1]?.match(/\$\d+\.\d{3}/);
     if (!match) {
       return lines;
@@ -144,7 +144,7 @@ export default () => {
     const cost = `$${totalCost.toFixed(2)}`;
     lines[1] = lines[1].replace(match[0], cost);
 
-    // Reclaim removed digits in the padding so the model stays right-aligned
+    // Add spaces for the removed digits so that the model stays right-aligned
     const removedWidth = match[0].length - cost.length;
     const padding = lines[1].indexOf(
       "  ",

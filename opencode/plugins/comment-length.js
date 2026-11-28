@@ -64,7 +64,8 @@ export default {
                 };
               });
 
-      // Check each file with a hard timeout so that helpers can't stall sessions
+      // Check each file with a hard timeout so that helpers can't stall
+      // sessions
       const violations = inputs.flatMap(input => {
         const result = spawnSync(checker, [], {
           encoding: "utf8",
@@ -78,7 +79,8 @@ export default {
         return;
       }
 
-      // Show violations without misreporting an already-applied change as failed
+      // Show violations without misreporting an already-applied change as
+      // failed
       event.result = {
         ...event.result,
         content: [

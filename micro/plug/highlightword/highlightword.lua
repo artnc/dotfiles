@@ -16,8 +16,8 @@ local util = import("micro/util")
 local regexp = import("regexp")
 
 -- True if char index `i` of the active cursor's line is a word char. Bounded by
--- `n` (the line's char count) so RuneUnder is never called out of range: it
--- clamps negatives to 0 and returns '\n' past the end, either of which would
+-- `n` (the line's char count) so that RuneUnder is never called out of range:
+-- it clamps negatives to 0 and returns '\n' past the end, either of which would
 -- corrupt the boundary scan below
 local function is_word_char(cur, i, n)
   if i < 0 or i >= n then
@@ -27,8 +27,8 @@ local function is_word_char(cur, i, n)
 end
 
 -- The contiguous run of word chars touching the cursor, as a string, or nil if
--- the cursor isn't on a word. Prefer the char at the cursor; fall back to the
--- char just left of it so a cursor resting at a word's right edge still counts
+-- the cursor isn't on a word. Prefer the char at the cursor. Fall back to the
+-- char just left of it so that a cursor at a word's right edge still counts
 local function word_under_cursor(cur, n)
   local x = cur.Loc.X
   local lo

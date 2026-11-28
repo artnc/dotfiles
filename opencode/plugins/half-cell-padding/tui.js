@@ -77,7 +77,7 @@ export default {
           continue;
         }
 
-        // Paint within native hooks so clipping and dialog z-order still apply
+        // Paint in native hooks so that clipping and dialog z-order still apply
         // https://opencode.ai/v2/docs/build/plugins/cli#theme-and-renderer
         const before = node.renderAfter;
         const paint = (buffer, deltaTime) => {

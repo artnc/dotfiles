@@ -1,8 +1,8 @@
 /**
  * Port of opencode/plugins/comment-length.js: after each edit/write, flag
- * over-long comment lines so the model reflows them itself instead of letting
- * the code formatter chop them. Reuses claude/hook-posttooluse.py by feeding
- * it Claude-style JSON payloads on stdin
+ * over-long comment lines so that the model reflows them itself instead of
+ * letting the code formatter chop them. Reuses claude/hook-posttooluse.py by
+ * feeding it Claude-style JSON payloads on stdin
  */
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -46,7 +46,11 @@ export default (pi: ExtensionAPI) => {
         {
           encoding: "utf8",
           input: JSON.stringify({
-            tool_input: { file_path: file, new_string: text },
+            // Send writes as `content` so that the hook checks every line
+            tool_input: {
+              file_path: file,
+              [isWriteToolResult(event) ? "content" : "new_string"]: text,
+            },
           }),
           timeout: 5000,
         },
@@ -57,7 +61,7 @@ export default (pi: ExtensionAPI) => {
       return;
     }
 
-    // Append the line list to the tool result so the model sees and fixes it
+    // Append the line list to the tool result so that the model fixes it
     return {
       content: [
         ...event.content,

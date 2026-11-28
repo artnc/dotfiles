@@ -99,6 +99,18 @@ test("pending permission and question requests ring once each", () => {
   assert.equal(output.length, 2);
 });
 
+test("subagent input requests ring the parent session's TUI", () => {
+  const { cleanup, events, output } = startBell();
+  events.emit("permission.asked", {
+    data: { id: "permission", sessionID: "child" },
+  });
+  events.emit("form.created", {
+    data: { form: { id: "question", sessionID: "child" } },
+  });
+  cleanup();
+  assert.equal(output.length, 2);
+});
+
 test("resolved or cancelled requests can ring again", () => {
   const { cleanup, events, output } = startBell();
   events.emit("permission.asked", {

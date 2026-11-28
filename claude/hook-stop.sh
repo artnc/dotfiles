@@ -35,6 +35,12 @@ if [[ -f ${local_settings} ]]; then
   rm "${local_settings}"
 fi
 
-# Sort Claude settings
-new_json="$(jq -S 'walk(if type == "array" then sort else . end)' "${global_settings}")"
-echo "${new_json}" > "${global_settings}"
+# Sort Claude settings and drop array duplicates, which the `*+` merge above
+# appends. `-e` aborts on an empty file (e.g. mid-write by another session),
+# which jq would otherwise "sort" into a blank `settings.json`
+new_json="$(jq -eS 'walk(if type == "array" then unique else . end)' "${global_settings}")"
+# Rewrite only on change, since each write reloads settings in all running
+# sessions and lets them read a half-written file
+if [[ ${new_json} != "$(< "${global_settings}")" ]]; then
+  echo "${new_json}" > "${global_settings}"
+fi

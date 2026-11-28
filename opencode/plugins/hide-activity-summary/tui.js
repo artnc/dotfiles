@@ -50,7 +50,7 @@ export default {
           ? ctx.data.session.message
               .list(route.sessionID)
               .flatMap(m =>
-                m.type === "assistant"
+                m.type === "assistant" && m.agent
                   ? [m.agent.replace(/\b\w/g, c => c.toUpperCase())]
                   : []
               )

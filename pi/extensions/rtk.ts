@@ -14,8 +14,8 @@ export default (pi: ExtensionAPI) => {
     if (!isToolCallEventType("bash", event) || !event.input.command) {
       return;
     }
-    // Cap the call and forward the signal so a hung rtk can't wedge the bash
-    // tool past an Esc. A throw here would block the tool, not just skip rtk
+    // Cap the call and forward the signal so that a hung rtk can't wedge the
+    // bash tool past an Esc. A throw would block the tool, not just skip rtk
     const result = await pi.exec(
       "rtk",
       ["hook", "check", event.input.command],

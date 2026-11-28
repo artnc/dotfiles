@@ -39,7 +39,7 @@ local function openCmd(bp, args)
   end
 end
 
--- A bare `tab` keeps its original meaning (a fresh empty tab); with files it
+-- A bare `tab` keeps its original meaning (a fresh empty tab). With files it
 -- follows the same reuse-or-new-tab rule as `open`
 local function tabCmd(bp, args)
   if #args == 0 then
@@ -50,12 +50,12 @@ local function tabCmd(bp, args)
 end
 
 -- Ctrl-P fuzzy finder: pick files with fzf, then open them VSCode-style. Feed
--- fzf from `rg --files` so it honors .gitignore and skips .git: micro's
+-- fzf from `rg --files` so that it honors .gitignore and skips .git: micro's
 -- non-interactive subshell never loads our FZF_DEFAULT_COMMAND from .zshrc, and
 -- bare fzf's builtin walker ignores .gitignore. sh -c is needed since
 -- RunInteractiveShell splits args with shellwords and can't handle a raw pipe
 local function fuzzyOpen(bp)
-  local output, err = shell.RunInteractiveShell("sh -c \"rg --files --hidden | fzf -m --layout=reverse\"", false, true)
+  local output, err = shell.RunInteractiveShell("sh -c \"rg --files --hidden --glob=!.git | fzf -m --layout=reverse\"", false, true)
   if err ~= nil or output == "" then
     return
   end
@@ -64,8 +64,8 @@ local function fuzzyOpen(bp)
   end
 end
 
--- Remember a closing tab's file and cursor so reopentab can bring it back. A
--- close that the save prompt later cancels leaves a stale entry here, which
+-- Remember a closing tab's file and cursor so that reopentab can bring it back.
+-- A close that the save prompt later cancels leaves a stale entry here, which
 -- reopenTab skips because the file is still open
 local function remember(bp)
   if bp.Buf.AbsPath == "" then
@@ -128,7 +128,7 @@ end
 -- others are open, or (on the last tab) resets to a blank buffer instead of
 -- quitting, like closing the only editor in VSCode. Never drop unsaved work
 local function smartquit(bp)
-  -- Scratch tabs prompt to save or discard first; the scratch plugin closes the
+  -- Scratch tabs prompt to save or discard first. The scratch plugin closes the
   -- tab via the closeTab continuation once the user answers (esc leaves it open)
   if scratch and scratch.promptClose and scratch.promptClose(bp, function() closeTab(bp) end) then
     return
@@ -154,7 +154,7 @@ function preQuit(bp)
 end
 
 function init()
-  -- Override the builtin open/tab commands so manual usage is smart too
+  -- Override the builtin open/tab commands so that manual usage is smart too
   config.MakeCommand("open", openCmd, buffer.FileComplete)
   config.MakeCommand("tab", tabCmd, buffer.FileComplete)
   config.MakeCommand("fuzzyopen", fuzzyOpen, config.NoComplete)

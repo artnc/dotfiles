@@ -7,6 +7,14 @@ fi
 zmodload zsh/datetime # Provides EPOCHREALTIME, avoiding `date` forks
 start=${EPOCHREALTIME}
 
+# Alias Tailscale's macOS CLI before defining functions that call it (e.g.
+# `send()`), since zsh expands aliases when it parses a function body
+# https://tailscale.com/kb/1080/cli/?tab=macos#using-the-cli
+tailscale_mac='/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+if [[ ${IS_MAC} == true ]] && [[ -f ${tailscale_mac} ]]; then
+  alias tailscale="${tailscale_mac}"
+fi
+
 ##################################################################### Functions
 
 # Mainly intended for use inside this .zshrc
@@ -72,11 +80,11 @@ function hdd {
   local -r mount_name='seagate'
   local -r mount_point="/mnt/${mount_name}"
   local -r mapper_path="/dev/mapper/${mount_name}"
-  if mount | grep -qF "${mount_point}"; then
+  if mountpoint -q "${mount_point}"; then
     # Unmount. Stop Immich first since its bind mount keeps the fs busy, which
     # makes `luksClose` fail with "device in use"
     docker compose --project-directory ~/immich-app stop immich-server
-    sudo umount "${mapper_path}"
+    sudo umount "${mapper_path}" || return 1
     sleep 1
     sudo cryptsetup luksClose "${mount_name}"
   else
@@ -103,16 +111,17 @@ function hdd {
 
 # "p" as in "print". Delegates to `ls` for folders and `less` for files
 function p {
-  local path="${1:-.}"
-  if [[ -L "$path" ]]; then
-    path="$(/usr/bin/readlink -f "$path")"
+  # Avoid naming this `path`, which zsh ties to `$PATH`
+  local target="${1:-.}"
+  if [[ -L "${target}" ]]; then
+    target="$(/usr/bin/readlink -f "${target}")"
   fi
-  if [[ -f "$path" ]]; then
-    /usr/bin/less -M "$path"
-  elif [[ $IS_MAC = true ]]; then
-    /bin/ls -AGlo "$path"
+  if [[ -f "${target}" ]]; then
+    /usr/bin/less -M "${target}"
+  elif [[ ${IS_MAC} = true ]]; then
+    /bin/ls -AGlo "${target}"
   else
-    /usr/bin/ls --almost-all --color=auto --no-group -l "$path"
+    /usr/bin/ls --almost-all --color=auto --no-group -l "${target}"
   fi
 }
 
@@ -178,7 +187,7 @@ function _adb_device_of_type {
   # adb's mDNS auto-connect already surfaces paired devices in `adb devices`
   # under their service name, so we just classify whatever is connected
   while read -r serial; do
-    # </dev/null so adb doesn't drain the loop's stdin (the device list)
+    # </dev/null so that adb doesn't drain the loop's stdin (the device list)
     read -r hw characteristics < <(adb -s "${serial}" shell 'echo $(getprop ro.serialno) $(getprop ro.build.characteristics)' </dev/null 2>/dev/null | tr -d '\r')
     if [[ "${want}" == watch ]]; then
       [[ "${characteristics}" == *watch* ]] || continue
@@ -280,7 +289,8 @@ function _adb_deploy {
   local -r addr="$1" task="$2" module="$3"
   echo 'Building APK...'
   JAVA_HOME="${JAVA_HOME:-/opt/android-studio/jbr}" ./gradlew "${task}" || return 1
-  # Scope to the AGP output dir so the search skips the huge build/intermediates tree
+  # Scope to the AGP output dir so that the search skips the huge
+  # build/intermediates tree
   local -r apk="$(find "${module}/build/outputs/apk" -path '*release*' -name '*.apk' -print -quit)"
   if [[ -z "${apk}" ]]; then
     echo "No release APK found in ${module}" >&2
@@ -288,7 +298,7 @@ function _adb_deploy {
   fi
   echo "Installing ${apk}..."
   adb -s "${addr}" install -r --user 0 "${apk}" || return 1
-  # Quit at the first applicationId line so sed needn't read the rest of the file
+  # Quit at the first applicationId line so that sed skips the rest of the file
   local -r pkg="$(sed -nE '/applicationId =/{s/.*applicationId = "([^"]+)".*/\1/p;q;}' "${module}/build.gradle.kts")"
   if [[ -n "${pkg}" ]]; then
     echo 'Launching app...'
@@ -300,7 +310,7 @@ function _adb_deploy {
 }
 
 # Deploy this Android project's phone app over LAN wireless debugging. Connect to
-# the device's LAN IP directly; set a DHCP reservation to keep that IP stable
+# the device's LAN IP directly. Set a DHCP reservation to keep that IP stable
 function phone {
   local addr
   addr="$(_adb_ensure phone)" || return 1
@@ -375,12 +385,17 @@ function ssh() (
   set -eu
 
   # Remove group/other access since Syncthing can sync loose perms, and SSH
-  # refuses private keys that others can read. https://superuser.com/a/215506
+  # refuses private keys that others can read (https://superuser.com/a/215506).
+  # Ignore "Operation not permitted" on files I don't own (e.g. created via
+  # `sudo`) so that `set -e` doesn't abort the connection
   if [[ -d "${HOME}/.ssh" ]]; then
-    chmod -R go-rwx ~/.ssh/
+    chmod -R go-rwx ~/.ssh/ || true
   fi
 
-  # Translate -p flag, which mosh treats differently from ssh
+  # Translate -p flag, which mosh treats differently from ssh. Keep the original
+  # args for plain ssh, since a `-p` in a remote command (e.g. `mkdir -p`) isn't
+  # a port
+  local -r args=("$@")
   local ssh_port=() mosh_args=()
   while (( $# > 0 )); do
     case "${1}" in
@@ -395,18 +410,21 @@ function ssh() (
     esac
   done
 
-  # Use mosh only if present on both local and remote. ControlMaster reuses the
-  # probe's auth session and typed password for the real connection. Keep the
-  # socket out of `~/.ssh` since Syncthing syncs that
-  local -r socket="${XDG_RUNTIME_DIR:-/tmp}/mosh-probe-$$"
-  if _command_exists mosh && command ssh \
+  # Use mosh only for a bare host and only if present on both local and remote,
+  # since the probe would append its check to any remote command and mosh
+  # rejects ssh-only flags. ControlMaster reuses the probe's auth session and
+  # typed password for the real connection. Key the socket by connection (`%C`)
+  # so that a master still persisting for one host can't serve another. Keep
+  # the socket out of `~/.ssh` since Syncthing syncs that
+  local -r socket="${XDG_RUNTIME_DIR:-/tmp}/mosh-probe-%C"
+  if (( ${#mosh_args[@]} == 1 )) && _command_exists mosh && command ssh \
       -o ControlMaster=auto \
       -o ControlPath="${socket}" \
       -o ControlPersist=15 \
       "${ssh_port[@]}" "${mosh_args[@]}" 'command -v mosh-server' > /dev/null 2>&1; then
     mosh --predict=experimental --ssh="ssh ${ssh_port[*]} -o ControlPath=${socket}" "${mosh_args[@]}"
   else
-    command ssh -o ControlPath="${socket}" "${ssh_port[@]}" "${mosh_args[@]}"
+    command ssh -o ControlPath="${socket}" "${args[@]}"
   fi
 )
 
@@ -475,14 +493,18 @@ autoload -U colors && colors
 function gitprompt {
   if git rev-parse HEAD > /dev/null 2>&1; then
     local branch="$(git rev-parse --abbrev-ref HEAD)"
-    if [ "${branch}" = "(detached from FETCH_HEAD)" ]; then
+    # Show the commit subject instead of `HEAD`, which is what `--abbrev-ref`
+    # prints for a detached HEAD
+    if [[ "${branch}" == HEAD ]]; then
       local -r message="$(git --no-pager log -1 --pretty=%s)"
       branch="(${message:0:24})"
     fi
     local -r num_stashes="$(git stash list | wc -l | awk '{print $1}')"
-    local -r stashmarker="$([[ "$num_stashes" != '0' ]] && printf '*%.0s' {1..$num_stashes})"
+    local -r stashmarker="$([[ "${num_stashes}" != '0' ]] && printf '*%.0s' {1..${num_stashes}})"
     local -r cleanliness="$([[ $(git status --porcelain 2> /dev/null | tail -n1) != '' ]] && echo 'red' || echo 'blue')"
-    echo "%B%{$fg[$cleanliness]%} $branch$stashmarker%{$reset_color%}%b"
+    # Double any `%` (e.g. in a "Bump to 50%" subject), since the prompt expands
+    # this output's `%` escapes
+    echo "%B%{$fg[$cleanliness]%} ${branch//\%/%%}$stashmarker%{$reset_color%}%b"
   fi
 }
 
@@ -492,17 +514,31 @@ export RPROMPT=''
 # Command completions. compinit's security audit of completion dirs takes
 # ~100ms, so skip it (-C) unless the dump is missing or older than a day
 autoload -Uz compinit
-if [[ -n ${HOME}/.zcompdump(#qN.mh-24) ]]; then
-  compinit -C
-else
-  compinit
-fi
+# Glob qualifiers don't work inside `[[ ]]` without `extended_glob`, so pass
+# the glob as an arg, which is empty if the dump is missing or old
+() {
+  if [[ -n $1 ]]; then
+    compinit -C
+  else
+    compinit
+    # compinit only rewrites the dump when completion files change, so reset
+    # its age to skip the audit for another day
+    touch ${HOME}/.zcompdump
+  fi
+} ${HOME}/.zcompdump(N.mh-24)
 autoload bashcompinit && bashcompinit
 
 ####################################################################### Aliases
 
 export PATH
 PATH="${HOME}/.local/bin:${HOME}/bin:${PATH}"
+
+# Homebrew. Run this before the `_command_exists` checks below (e.g. for `rg`
+# and `fzf`), since a macOS login shell's PATH lacks `/opt/homebrew/bin` until
+# `brew shellenv` adds it. Check the binary since the PATH can't find it yet
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  _evalcache /opt/homebrew/bin/brew shellenv
+fi
 
 # Switch between QWERTY and Dvorak, i.e. the layouts in my Sway config. Pass the
 # newest IPC socket since SSH lacks `SWAYSOCK` and tmux can keep a stale one
@@ -584,6 +620,12 @@ else
       yay -Sac --noconfirm
     fi
 
+    # Update Pi and its packages, since neither pacman nor apt packages Pi and
+    # `pi()` below turns off its startup update notice
+    if _command_exists pi; then
+      pi update --all
+    fi
+
     # Restart outdated Claude sessions
     if _command_exists claude; then
       claude-restart
@@ -623,7 +665,7 @@ if _command_exists rg; then
 fi
 
 # Append always-used options to common commands
-if [[ $IS_MAC = true ]]; then
+if [[ ${IS_MAC} = true ]]; then
   alias df='df -h'
 else
   alias df='df -hT'
@@ -637,7 +679,7 @@ alias g2r='git bisect reset'
 alias g2s='git bisect start'
 alias ga='git add --all'
 alias gb='git branch'
-alias gbd='git branch | grep -v " master$" | xargs git branch -D'
+alias gbd='git branch | grep -vE "^[*+]| master$" | xargs git branch -D'
 alias gca='git commit --amend'
 alias gcane='git commit --amend --no-edit'
 alias gd='git diff'
@@ -684,23 +726,6 @@ elif _command_exists micro; then
 elif _command_exists code; then
   alias e='code'
 fi
-alias -s c='s'
-alias -s conf='s'
-alias -s cpp='s'
-alias -s css='s'
-alias -s h='s'
-alias -s hpp='s'
-alias -s hs='s'
-alias -s html='s'
-alias -s js='s'
-alias -s md='s'
-alias -s pdf='evince'
-alias -s php='s'
-alias -s sass='s'
-alias -s scss='s'
-alias -s tex='s'
-alias -s txt='s'
-alias -s xml='s'
 
 # systemctl
 if _command_exists systemctl; then
@@ -711,13 +736,6 @@ if _command_exists systemctl; then
   alias sce='sudo systemctl enable'
   alias scd='sudo systemctl disable'
   alias sct='sudo systemctl status'
-fi
-
-# Tailscale
-# https://tailscale.com/kb/1080/cli/?tab=macos#using-the-cli
-tailscale_mac='/Applications/Tailscale.app/Contents/MacOS/Tailscale'
-if [[ ${IS_MAC} == true ]] && [[ -f ${tailscale_mac} ]]; then
-  alias tailscale="${tailscale_mac}"
 fi
 
 # tee
@@ -734,7 +752,7 @@ alias z='. ~/.zshrc'
 
 ############################################ Environment variables and sourcing
 
-if [[ $IS_MAC = true ]]; then
+if [[ ${IS_MAC} = true ]]; then
   export EDITOR=/opt/homebrew/bin/micro
 else
   export EDITOR=/usr/bin/micro
@@ -762,9 +780,11 @@ export DOCKER_BUILDKIT=1
 if _command_exists fzf; then
   _evalcache fzf --zsh
   if _command_exists rg; then
+    # Exclude .git explicitly, since `~/.rgignore` doesn't apply outside ~ (e.g.
+    # in Codespaces' `/workspaces`)
     # https://github.com/junegunn/fzf.vim/issues/121#issuecomment-546360911
-    export FZF_DEFAULT_COMMAND='rg --files --hidden'
-    export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+    export FZF_DEFAULT_COMMAND='rg --files --hidden --glob=!.git'
+    export FZF_CTRL_T_COMMAND="${FZF_DEFAULT_COMMAND}"
   fi
 
   # Make `gk **<TAB>` show a menu of most recent branches
@@ -788,11 +808,6 @@ if [[ ${GITHUB_USER:-} == artnc ]] || [[ "${USER}" == art ]]; then
   export GIT_CONFIG_KEY_1="user.email"
   # Reverse the string in pure zsh (split to chars, reverse order, join)
   export GIT_CONFIG_VALUE_1="${(j::)${(Oas::):-moc.nuradiahc@tra}}"
-fi
-
-# Homebrew
-if _command_exists brew; then
-  _evalcache /opt/homebrew/bin/brew shellenv
 fi
 
 # Java
@@ -849,7 +864,7 @@ _source_if_exists "${HOME}/.unity/env"
 '
 
 # VSCode
-if [[ $IS_MAC = true ]]; then
+if [[ ${IS_MAC} = true ]]; then
   PATH="/Applications/Visual Studio Code.app/Contents/Resources/app/bin:${PATH}"
 fi
 
@@ -870,7 +885,7 @@ _source_if_exists /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions
 
 # zsh-syntax-highlighting (should appear at end of .zshrc)
 # https://github.com/zsh-users/zsh-syntax-highlighting
-if [[ $IS_MAC = true ]]; then
+if [[ ${IS_MAC} = true ]]; then
   _source_if_exists /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 else
   # Arch and Ubuntu install it to different paths
@@ -884,4 +899,4 @@ _source_if_exists "${HOME}/.duolingo/init.sh"
 
 ###############################################################################
 
-printf '\e[2m.zshrc took %.2fs\n' $((EPOCHREALTIME - start))
+printf '\e[2m.zshrc took %.2fs\e[0m\n' $((EPOCHREALTIME - start))

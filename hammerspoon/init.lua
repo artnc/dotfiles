@@ -1,6 +1,6 @@
 -- Auto-reload Hammerspoon config
 hs.alert("Config reloaded")
-_configWatcher = hs.pathwatcher.new("/Users/art/.hammerspoon/init.lua", function()
+_configWatcher = hs.pathwatcher.new(hs.configdir .. "/init.lua", function()
   hs.reload()
 end):start()
 
