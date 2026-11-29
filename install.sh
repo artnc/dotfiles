@@ -645,3 +645,59 @@ fi
 if command -v tmux > /dev/null && tmux list-sessions &> /dev/null; then
   reload tmux tmux source-file ~/.tmux.conf
 fi
+
+# Restart coding agent sessions in tmux panes that run an outdated version (e.g.
+# after `pu`), resuming each conversation in the same pane. Skip sessions that
+# are mid-task (e.g. one that runs this script) so that we don't interrupt them
+restart_session() {
+  local -r name="${1}"
+  local -r state="${2}"
+  local -r pid="${3}"
+  local -r pane="${4}"
+  shift 4
+  if [[ ${state} != idle ]]; then
+    logI "Skipping ${state} ${name}"
+    return
+  fi
+  logI "Restarting ${name} in pane ${pane}..."
+  if [[ -n ${DRY_RUN:-} ]]; then
+    return
+  fi
+  # Wait for the pane's shell prompt to return before typing the command
+  kill "${pid}"
+  while kill -0 "${pid}" 2> /dev/null; do sleep 0.1; done
+  tmux send-keys -t "${pane}" "$*" Enter
+}
+if tmux list-sessions &> /dev/null; then
+  shopt -s nullglob
+  if command -v claude > /dev/null; then
+    while read -r pid id pane state name; do
+      # Skip stale session files whose PID is gone or reused
+      [[ $(ps -o args= -p "${pid}") == *claude* ]] || continue
+      restart_session "Claude session ${name}" "${state}" "${pid}" "${pane}" claude --dangerously-skip-permissions --resume "${id}"
+      # Pass /dev/null so that jq doesn't read stdin when no session files exist.
+      # Skip Agent SDK sessions (e.g. under an ACP client), which also claim to
+      # be "interactive" but run in a pane that has no shell to type `claude` into
+    done < <(jq -r --arg v "$(claude --version | cut -d ' ' -f 1)" 'select(.entrypoint == "cli" and .kind == "interactive" and .version != $v and .tmux != null) | "\(.pid) \(.sessionId) \(.tmux | split(".")[-1]) \(.status) \(.name)"' ~/.claude/sessions/*.json /dev/null)
+  fi
+  # Read the session files that `antigravity/hook-status.sh` writes
+  if command -v agy > /dev/null; then
+    for session_file in "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"/agy-sessions/*; do
+      pid="${session_file##*/}"
+      # Skip stale session files whose PID is gone or reused
+      [[ $(ps -o comm= -p "${pid}") == *agy ]] || continue
+      # Skip sessions that still run the installed binary. Compare inodes,
+      # since pacman deletes the old binary while the self-updater of a
+      # writable install renames it to `agy.<timestamp>.old`. Ask `lsof` on
+      # macOS, which lacks `/proc`
+      if [[ ${os_name} == Linux ]]; then
+        exe_inode="$(ls -iL "/proc/${pid}/exe" | awk '{ print $1 }')"
+      else
+        exe_inode="$(lsof -a -p "${pid}" -d txt -Fi | awk '/^i/ { print substr($0, 2); exit }')"
+      fi
+      [[ ${exe_inode} != "$(ls -iL "$(command -v agy)" | awk '{ print $1 }')" ]] || continue
+      read -r state id pane < "${session_file}"
+      restart_session "Antigravity session ${id}" "${state}" "${pid}" "${pane}" agy --dangerously-skip-permissions --conversation "${id}"
+    done
+  fi
+fi

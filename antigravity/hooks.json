@@ -18,5 +18,17 @@
         "matcher": "edit_file|multi_replace_file_content|replace_file_content|write_file|write_to_file"
       }
     ]
+  },
+  "status": {
+    "PreInvocation": [
+      {
+        "command": "~/git/dotfiles/antigravity/hook-status.sh busy"
+      }
+    ],
+    "Stop": [
+      {
+        "command": "~/git/dotfiles/antigravity/hook-status.sh idle"
+      }
+    ]
   }
 }

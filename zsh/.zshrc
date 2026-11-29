@@ -49,32 +49,6 @@ function cr() (
   claude -p --dangerously-skip-permissions "/code-review xhigh --fix $*"
 )
 
-# Restart Claude Code sessions in tmux panes that run an outdated version,
-# resuming each conversation in the same pane
-function claude-restart {
-  local pid id pane state name
-  # Pass /dev/null so that jq doesn't read stdin when no session files exist
-  jq -r --arg v "${$(claude --version)%% *}" 'select(.kind == "interactive" and .version != $v and .tmux != null) | "\(.pid) \(.sessionId) \(.tmux | split(".")[-1]) \(.status) \(.name)"' ~/.claude/sessions/*.json(N) /dev/null |
-    while read -r pid id pane state name; do
-      # Skip stale session files whose PID is gone or reused
-      [[ $(ps -o args= -p "${pid}") == *claude* ]] || continue
-
-      # Skip sessions that are mid-task so that we don't interrupt them
-      if [[ ${state} != idle ]]; then
-        echo "Skipping ${state} Claude session ${name}"
-        continue
-      fi
-
-      # Exit Claude and wait for the pane's shell prompt to return
-      echo "Restarting Claude session ${name} in pane ${pane}..."
-      kill "${pid}"
-      while kill -0 "${pid}" 2> /dev/null; do sleep 0.1; done
-
-      # Resume the same conversation
-      tmux send-keys -t "${pane}" "claude --dangerously-skip-permissions --resume ${id}" Enter
-    done
-}
-
 # Mount/unmount LUKS-encrypted HDD
 function hdd {
   local -r mount_name='seagate'
@@ -575,9 +549,6 @@ if _command_exists brew; then
     brew upgrade
     brew upgrade --cask
     ~/git/dotfiles/install.sh
-    if _command_exists claude; then
-      claude-restart
-    fi
   )
   alias px='brew uninstall'
 else
@@ -636,11 +607,6 @@ else
     # Reapply dotfiles, since merged files (e.g. `~/.config/mimeapps.list`) and
     # new packages or symlinks don't take effect until `install.sh` reruns
     ~/git/dotfiles/install.sh
-
-    # Restart outdated Claude sessions
-    if _command_exists claude; then
-      claude-restart
-    fi
   )
 fi
 
