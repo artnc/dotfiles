@@ -636,12 +636,14 @@ if _command_exists pi; then
     fi
   )
 fi
-if _command_exists opencode; then
+if _command_exists agy; then
+  alias c='agy'
+elif _command_exists opencode; then
   alias c='opencode'
-elif _command_exists pi; then
-  alias c='pi update --extensions &> /dev/null; pi'
 elif _command_exists claude; then
   alias c='claude --dangerously-skip-permissions'
+elif _command_exists pi; then
+  alias c='pi update --extensions &> /dev/null; pi'
 fi
 
 # fastmod
