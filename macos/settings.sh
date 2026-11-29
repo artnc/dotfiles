@@ -3,6 +3,10 @@
 
 set -euo pipefail
 
+# Snapshot Dock and Finder prefs to detect changes at the end
+dock_prefs="$(defaults export com.apple.dock -)"
+finder_prefs="$(defaults export com.apple.finder -)"
+
 defaults write NSGlobalDomain AppleICUDateFormatStrings -dict 1 "y-MM-dd"                                           # ISO 8601 short date format
 defaults write NSGlobalDomain AppleICUForce24HourTime -bool true                                                    # 24-hour clock
 defaults write NSGlobalDomain AppleInterfaceStyle -string "Dark"                                                    # Dark mode
@@ -56,3 +60,13 @@ disable_hotkey 81 # Ctrl+Right Arrow (move right a space)
 
 # Reload keyboard shortcuts and trackpad settings without logging out
 /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u
+
+# Restart the Dock and Finder because they only read prefs at launch. Skip
+# unchanged ones because restarting flashes the Dock and closes Finder windows.
+# Ignore `killall` errors when they aren't running (e.g. over SSH before login)
+if [[ $(defaults export com.apple.dock -) != "${dock_prefs}" ]]; then
+  killall Dock || true
+fi
+if [[ $(defaults export com.apple.finder -) != "${finder_prefs}" ]]; then
+  killall Finder || true
+fi
