@@ -108,9 +108,10 @@ merge_json() {
   fi
 }
 
-# Merge tracked keys into a Qt INI file that we can't symlink because its owner
-# writes secrets into it, e.g. KeePassXC's KeeShare private key. Values in src
-# win, and untracked keys in dst are kept
+# Merge tracked keys into an INI file that we can't symlink because its owner
+# writes secrets into it (e.g. KeePassXC's KeeShare private key) or rewrites it
+# via temp file + rename() (e.g. `xdg-mime` and Thunar's "Open With"). Values in
+# src win, and untracked keys in dst are kept
 merge_ini() {
   local -r src="${1}"
   local -r dst="${2}"
@@ -181,6 +182,7 @@ else
   ensure_symlink swaylock ~/.config/swaylock
   ensure_symlink waybar ~/.config/waybar
   ensure_symlink xdg-autostart ~/.config/autostart
+  merge_ini xdg-mime/mimeapps.list ~/.config/mimeapps.list
   ensure_symlink yay/config.json ~/.config/yay/config.json
   ensure_symlink zsh/.zprofile ~/.zprofile
 fi

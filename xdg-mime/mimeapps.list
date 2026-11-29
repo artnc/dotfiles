@@ -1,0 +1,9 @@
+[Default Applications]
+# Set Firefox as the default browser explicitly. Otherwise `xdg-mime` uses the
+# first handler in `mimeinfo.cache`, which became `chromium.desktop` once the
+# Playwright MCP's chromium was installed
+text/html=firefox.desktop
+x-scheme-handler/about=firefox.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
+x-scheme-handler/unknown=firefox.desktop
