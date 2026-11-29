@@ -592,7 +592,16 @@ else
       _pacman_remove_orphans
       # https://unix.stackexchange.com/a/574496
       yay -Sy --noconfirm archlinux-keyring
-      yay --noconfirm -Syu
+      # Skip AUR packages changed in the last 3 days so that the AUR has time to
+      # pull a malicious PKGBUILD before yay builds it here unreviewed. Declare
+      # separately and use `pipefail` so that a failed lookup (including an error
+      # that the RPC returns with HTTP 200) trips `set -e` instead of skipping
+      # nothing
+      # https://wiki.archlinux.org/title/Aurweb_RPC_interface
+      local _aur_recent
+      _aur_recent="$(setopt pipefail; yay -Qmq | jq -Rrn '[inputs | "arg[]=" + @uri] | join("&")' | curl -fsS --data @- https://aur.archlinux.org/rpc/v5/info | jq -r --argjson t "$(($(date +%s) - 3 * 86400))" 'if .type == "error" then error(.error) end | [.results[] | select(.LastModified > $t) | .Name] | join(",")')"
+      # Use `=` since zsh passes `--ignore "${x}"` in `${x:+...}` as one word
+      yay --noconfirm -Syu ${_aur_recent:+--ignore=${_aur_recent}}
       paccache -rk1
       paccache -ruk0
       yay -Sac --noconfirm
@@ -602,6 +611,14 @@ else
     # `pi()` below turns off its startup update notice
     if _command_exists pi; then
       pi update --all
+    fi
+
+    # Update RTK where `install.sh` used its installer since apt doesn't package
+    # it (x86_64 Arch gets the AUR's `rtk-bin` instead, which yay updates above).
+    # The installer overwrites `~/.local/bin/rtk` in place. Use `pipefail` so
+    # that `sh` exiting 0 on empty input doesn't hide a failed download
+    if [[ -x ~/.local/bin/rtk ]]; then
+      (set -o pipefail && curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh)
     fi
 
     # Reapply dotfiles since merged files (e.g. `~/.config/mimeapps.list`) and

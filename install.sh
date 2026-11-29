@@ -260,6 +260,7 @@ ensure_symlink pi/session-summary.json ~/.pi/agent/session-summary.json
 ensure_symlink pi/web-search.json ~/.pi/web-search.json
 ensure_symlink ripgrep/.rgignore ~/.rgignore
 ensure_symlink tmux/.tmux.conf ~/.tmux.conf
+ensure_symlink uv/uv.toml ~/.config/uv/uv.toml
 ensure_symlink yazi ~/.config/yazi
 ensure_symlink zsh/.zshenv ~/.zshenv
 ensure_symlink zsh/.zshrc ~/.zshrc
@@ -320,9 +321,11 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
     zsh-syntax-highlighting
   )
   # Arch Linux ARM lacks these. Its mirrorlist uses a GeoIP redirector instead
-  # of reflector, and antigravity-cli and claude-code have no `armv7h` build
+  # of reflector, and antigravity-cli, claude-code, and rtk-bin have no `armv7h`
+  # build. Get RTK from the AUR instead of its installer so that `pu` holds back
+  # its updates for 3 days like other AUR packages
   if [[ "$(uname -m)" == x86_64 ]]; then
-    pkgs+=(antigravity-cli claude-code reflector)
+    pkgs+=(antigravity-cli claude-code reflector rtk-bin)
   fi
   # pi isn't packaged: `npm install -g @earendil-works/pi-coding-agent`
 
@@ -569,6 +572,29 @@ EOF
   while read -r path; do
     logE "Found ${path}. Please merge it into ${path%.*} and delete it"
   done < <(find /etc \( -name '*.pacnew' -o -name '*.pacsave' \) 2> /dev/null)
+fi
+
+# Install npm packages only once they're 3 days old so that the registry has
+# time to pull a hijacked release before I fetch it. Set it via `npm config`
+# instead of symlinking `~/.npmrc` since `npm login` writes auth tokens there
+if ! command -v npm > /dev/null; then
+  logI "Skipping npm min-release-age since npm isn't installed"
+elif [[ "$(npm config get min-release-age)" == 3 ]]; then
+  logI 'Found existing npm min-release-age'
+else
+  logI 'Setting npm min-release-age...'
+  if [[ -z ${DRY_RUN:-} ]]; then
+    npm config set min-release-age=3 || logE 'Failed to set npm min-release-age'
+  fi
+fi
+
+# Delete the RTK that its installer put in `~/.local/bin` before Arch got
+# `rtk-bin` since it shadows `/usr/bin/rtk` and `pu` would keep updating it
+if [[ -f ~/.local/bin/rtk ]] && pacman -Q rtk-bin &> /dev/null; then
+  logI 'Deleting ~/.local/bin/rtk...'
+  if [[ -z ${DRY_RUN:-} ]]; then
+    rm ~/.local/bin/rtk || logE 'Failed to delete ~/.local/bin/rtk'
+  fi
 fi
 
 # Install RTK

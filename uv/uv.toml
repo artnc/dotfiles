@@ -1,0 +1,3 @@
+# Install packages only once they're 3 days old so that PyPI has time to pull a
+# hijacked release before I fetch it
+exclude-newer = "3 days"
