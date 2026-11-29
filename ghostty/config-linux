@@ -1,3 +1,7 @@
 adjust-cell-height = 2
+# GTK plays this via GStreamer, which needs `gst-plugins-base` to decode Ogg
+# Vorbis and `gst-plugins-good` to avoid "The autoaudiosink element is
+# missing". Agents (e.g. Claude Code and Antigravity) ring the bell to notify me
+bell-audio-path = ~/git/dotfiles/ghostty/bell.oga
 config-file = config-base
 font-size = 10

@@ -746,6 +746,10 @@ if [[ -d "${HOME}/Android/Sdk" ]]; then
   PATH="${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/tools:${PATH}"
 fi
 
+# Antigravity CLI. Hide the logo art in the startup banner but keep its version
+# and account lines. `settings.json` has no key for this
+export AGY_CLI_HIDE_LOGO=1
+
 # direnv
 if _command_exists direnv; then
   _evalcache direnv hook zsh

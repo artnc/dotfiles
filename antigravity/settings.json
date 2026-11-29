@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "agentMode": "auto",
+  "altScreenMode": "always",
+  "enableTerminalSandbox": true,
+  "model": "Gemini 4 Neon (XHigh)",
+  "notifications": true,
+  "permissions": {
+    "allow": [
+      "command(adb)",
+      "read_url(pypi.org)",
+      "read_url(registry.npmjs.org)",
+      "read_url(sts.us-east-1.amazonaws.com)",
+      "write_file(/Users/art/.local/state/mise)",
+      "write_file(/Users/art/Library/Caches/mise)",
+      "write_file(/home/art/.cache/mise)",
+      "write_file(/home/art/.local/state/mise)"
+    ]
+  },
+  "showFeedbackSurvey": false,
+  "showTips": false,
+  "statusLine": {
+    "command": "jq -r 'def rl: ([.reset_in_seconds, 0] | max) as $s | ((1 - .remaining_fraction) * 100 | floor | tostring) + \"% \" + (if $s < 3600 then ($s / 60 | floor | tostring) + \"m\" elif $s < 86400 then ($s / 360 | floor / 10 | tostring) + \"h\" else ($s / 8640 | floor / 10 | tostring) + \"d\" end); (if .model.id // \"\" | startswith(\"Gemini\") then \"gemini\" else \"3p\" end) as $q | [(.workspace.current_dir | split(\"/\") | last), (.model.display_name // empty), (.cycle_mode // empty), ((.context_window.total_input_tokens // 0) / 1000 | floor | tostring) + \"k ctx\", (.quota[$q + \"-5h\"] // empty | rl), (.quota[$q + \"-weekly\"] // empty | rl), (.cost.total_usd // empty | \"$\" + (. * 100 | round / 100 | tostring))] | join(\", \")'"
+  },
+  "toolPermission": "proceed-in-sandbox",
+  "verbosity": "low"
+}

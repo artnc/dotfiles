@@ -10,20 +10,20 @@ else
   title='Claude finished'
 fi
 
-# Show notification and play sound
+# Show notification
 dir_name="$(basename "${PWD}")"
 if [[ "$(uname)" == Darwin ]]; then
-  osascript -e "display notification \"${dir_name}\" with title \"${title}\""
+  # Pass text as arguments instead of interpolating it into the script, so that
+  # a quote in the directory name can't break or inject AppleScript
+  osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' "${dir_name}" "${title}"
 else
   # Ignore failure on headless sessions, e.g. "GDBus.Error:org.freedesktop.DBus.Error.
   # ServiceUnknown: The name is not activatable"
   notify-send "${title}" "${dir_name}" 2> /dev/null || true
-  # Play sound here since Ghostty's GTK bell can't decode audio without extra
-  # GStreamer plugins. Run in background to avoid blocking the hook
-  paplay "${BASH_SOURCE[0]%/*}/bell.mp3" &> /dev/null &
 fi
-# Ring the bell via Claude Code, since hooks have no controlling terminal and
-# writes to `/dev/tty` fail. This must be the script's only stdout
+# Ring the bell via Claude Code, which makes Ghostty play its `bell-audio-path`
+# sound. Hooks have no controlling terminal, so writes to `/dev/tty` fail. This
+# must be the script's only stdout
 # https://code.claude.com/docs/en/hooks#emit-terminal-notifications
 echo '{"terminalSequence": "\u0007"}'
 

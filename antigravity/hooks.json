@@ -1,0 +1,14 @@
+{
+  "pretooluse": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "~/git/dotfiles/antigravity/hook-pretooluse.py"
+          }
+        ],
+        "matcher": "edit_file|multi_replace_file_content|replace_file_content|run_command|write_file|write_to_file"
+      }
+    ]
+  }
+}

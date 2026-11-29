@@ -78,10 +78,16 @@ audit_nonsymlinks() {
 
 # Merge tracked keys into a JSON file that we can't symlink because its owner
 # rewrites it via temp file + rename(), which replaces a symlink with a regular
-# file on the first write. Values in src win, and untracked keys in dst are kept
+# file on the first write. Values in src win, and untracked keys in dst are kept.
+# Arrays get the union of both, so that dst keeps entries that its owner added
+# (e.g. permissions I approve in Antigravity). Thus deleting an entry from src
+# doesn't delete it from dst
 merge_json() {
   local -r src="${1}"
   local -r dst="${2}"
+  # Merge recursively like jq's `*` operator, but union arrays instead of
+  # replacing them
+  local -r merge='def m($a; $b): if [$a, $b | type] == ["object", "object"] then reduce ($b | keys_unsorted[]) as $k ($a; .[$k] = m($a[$k]; $b[$k])) elif [$a, $b | type] == ["array", "array"] then $a + ($b - $a) else $b end; m(.[0]; .[1])'
   if [[ ! -f ${dst} ]]; then
     logE "Didn't find ${dst}. Please run its app once and rerun this script"
     return
@@ -91,13 +97,13 @@ merge_json() {
     logE "Skipping ${dst} since jq isn't installed"
     return
   fi
-  if jq -es '.[0] * .[1] == .[0]' "${dst}" "${src}" > /dev/null; then
+  if jq -es "${merge} == .[0]" "${dst}" "${src}" > /dev/null; then
     logI "Found matching ${dst}"
     return
   fi
   logI "Updating ${dst}..."
   if [[ -z ${DRY_RUN:-} ]]; then
-    jq -s '.[0] * .[1]' "${dst}" "${src}" > "${dst}.tmp"
+    jq -s "${merge}" "${dst}" "${src}" > "${dst}.tmp"
     mv "${dst}.tmp" "${dst}"
   fi
 }
@@ -178,7 +184,13 @@ else
   ensure_symlink yay/config.json ~/.config/yay/config.json
   ensure_symlink zsh/.zprofile ~/.zprofile
 fi
+ensure_symlink antigravity/hooks.json ~/.gemini/config/hooks.json
+# Antigravity's settings list each OS's absolute paths, since its sandbox fails
+# every command with "readwrite ~/.cache/mise: non-absolute file path". They use
+# `proceed-in-sandbox` because `always-proceed` turns off the sandbox
+merge_json antigravity/settings.json ~/.gemini/antigravity-cli/settings.json
 ensure_symlink claude/CLAUDE.md ~/.claude/CLAUDE.md
+ensure_symlink claude/CLAUDE.md ~/.gemini/AGENTS.md
 ensure_symlink claude/settings.json ~/.claude/settings.json
 ensure_symlink claude/skills ~/.claude/skills
 ensure_symlink ghostty/config-base ~/.config/ghostty/config-base
@@ -272,9 +284,9 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
     zsh-syntax-highlighting
   )
   # Arch Linux ARM lacks these. Its mirrorlist uses a GeoIP redirector instead
-  # of reflector, and claude-code has no `armv7h` build
+  # of reflector, and antigravity-cli and claude-code have no `armv7h` build
   if [[ "$(uname -m)" == x86_64 ]]; then
-    pkgs+=(claude-code reflector)
+    pkgs+=(antigravity-cli claude-code reflector)
   fi
   # pi isn't packaged: `npm install -g @mariozechner/pi-coding-agent`
 
@@ -298,6 +310,8 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       fuzzel
       ghostty
       gimp
+      gst-plugins-base # Decodes Ghostty's Ogg Vorbis `bell-audio-path`
+      gst-plugins-good # Provides `autoaudiosink`, which plays Ghostty's `bell-audio-path`
       gvfs
       imagemagick
       keepassxc
