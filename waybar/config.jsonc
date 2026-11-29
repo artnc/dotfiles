@@ -10,7 +10,7 @@
       "on-discharging-warning": "notify-send 'Battery low'"
     },
     // `\ufe0e` asks for the text glyph. Otherwise Pango draws a yellow emoji
-    // from Noto Color Emoji, since U+26A1 defaults to emoji presentation
+    // from Noto Color Emoji since U+26A1 defaults to emoji presentation
     "format": "⚡\ufe0e {capacity:3}%",
     "format-charging": "⚡\ufe0e {capacity:3}% CHR {time}",
     "format-discharging": "⚡\ufe0e {capacity:3}% DIS {time}",
@@ -45,7 +45,7 @@
     "interval": 60,
     "return-type": "json"
   },
-  // Show network speeds in MB/s, so that small values don't look big (e.g.
+  // Show network speeds in MB/s so that small values don't look big (e.g.
   // "727B" vs "2kB"). The script prints a line every 5 seconds, colored by
   // internet connectivity
   "custom/bandwidth": {
@@ -112,7 +112,7 @@
     "scroll-step": 5
   },
   "reload_style_on_change": true,
-  // Show the focused window's app, since Sway hides title bars. Show the app ID
+  // Show the focused window's app since Sway hides title bars. Show the app ID
   // instead of the title, which is noisy and changes with e.g. Firefox tabs.
   // The tooltip still shows the title. It's on the left because the right
   // modules extend past the center of the bar
@@ -120,7 +120,7 @@
     "format": "{app_id}",
     "max-length": 80,
     // Each matching rule rewrites the previous rule's output. Rules run in key
-    // order, since jsoncpp sorts object keys. Matching is case-insensitive
+    // order since jsoncpp sorts object keys. Matching is case-insensitive
     "rewrite": {
       // Drop reverse-DNS prefixes, e.g. "com.mitchellh.ghostty" to "ghostty"
       ".*\\.(.+)": "$1",

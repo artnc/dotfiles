@@ -16,7 +16,7 @@ window#waybar {
 /* Override the GTK theme's button styles. Reset Adwaita's 16px `min-width`
    so that the padding alone sets the width. Pad the label more than swaybar
    (5px on each side) to give single digits more room. The vertical padding
-   also sets the bar's height. Omit swaybar's borders, since the backgrounds
+   also sets the bar's height. Omit swaybar's borders since the backgrounds
    already set buttons apart */
 #workspaces button {
   background: #1e1e1e;

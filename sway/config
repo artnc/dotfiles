@@ -171,8 +171,8 @@ bindsym $mod+l exec loginctl lock-session
 bindsym Print exec grimshot --notify savecopy anything
 
 # Pick a clipboard history entry to copy again. Show only the preview column,
-# though fuzzel still prints the whole line, since `cliphist decode` needs the ID
-# before the tab. Skip `wl-copy` if I cancel, since it would copy the empty
+# though fuzzel still prints the whole line since `cliphist decode` needs the ID
+# before the tab. Skip `wl-copy` if I cancel since it would copy the empty
 # input over the clipboard
 bindsym $mod+v exec sel=$(cliphist list | fuzzel --dmenu --with-nth 2) && echo "$sel" | cliphist decode | wl-copy
 

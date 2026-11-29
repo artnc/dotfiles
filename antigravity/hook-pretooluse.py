@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-# Read hook input. Resolve relative paths against the agent's working directory,
+# Read hook input. Resolve relative paths against the agent's working directory
 # since Antigravity runs hooks in the directory that contains `hooks.json`
 # https://antigravity.google/docs/hooks
 hook_input = json.load(sys.stdin)
@@ -30,7 +30,7 @@ try:
 except OSError:
     old = ""
 
-# Simulate the edit, since Antigravity's PostToolUse hooks can't send feedback
+# Simulate the edit since Antigravity's PostToolUse hooks can't send feedback
 # to the model. `edit_file` (`Target`) always replaces every occurrence, while
 # `*replace_file_content` (`TargetContent`) only does so when `AllowMultiple` is
 # true
@@ -48,7 +48,7 @@ else:
 # Run the comment check on a temp copy of the post-edit file. Keep the extension
 # because the check picks its column limit by language. Check every line of an
 # overwritten file like the Claude hook does, but only the lines that an edit or
-# append changes, since a search for the new text would also flag unrelated
+# append changes since a search for the new text would also flag unrelated
 # lines that contain it
 with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=os.path.splitext(file)[1]) as f:
     f.write(content)

@@ -6,6 +6,7 @@ When writing English prose such as code comments, documentation, and PR descript
 - Always use American spellings, never British.
 - Always use contractions where possible, e.g. "can't" instead of "cannot".
 - Never shorten "so that" to just "so".
+- Don't add unnecessary commas before "because", "since", "so that", or "unless", e.g. write "Cache it since it's slow" instead of "Cache it, since it's slow". Keep a comma only where grammar needs it, e.g. to close an aside.
 - Never use em-dashes or semicolons. For an aside, use parentheses or a spaced hyphen (" - ").
 - Wrap code identifiers, filenames, commands, and flags in backticks. Write functions with trailing parens, e.g. `send()`.
 - Write "e.g." and "i.e." without trailing comma. Use the Oxford comma. "and/or" is fine.
@@ -36,7 +37,7 @@ In all programming languages:
 - Always order if-else branches and ternary operator branches so that the conditional expression has as few negations as possible, e.g. write `a == b ? c : d` instead of `a != b ? d : c`.
 - Never hand-wrap or restructure code to fit a line-length limit. Don't split calls, break strings or URLs, or add single-use variables just for width). That's the formatter's job. Comments are the exception - keep those within the limit.
 - When writing code comments (these are prose, so the English prose rules above also apply):
-  - Comments should explain both WHAT non-trivial code does and WHY, since identifier names alone aren't sufficient documentation. Use them liberally, but keep each one terse: usually a single line.
+  - Comments should explain both WHAT non-trivial code does and WHY since identifier names alone aren't sufficient documentation. Use them liberally, but keep each one terse: usually a single line.
   - When a comment explains WHY (especially to justify a workaround or non-obvious choice), be specific: cite the relevant URL (e.g. a GitHub issue or Stack Overflow answer) and quote the exact error message or benchmark numbers that motivated it.
   - Don't rely on so-called "self-documenting" code. This pairs with the guideline above to avoid single-use constructs: rather than extracting a one-off helper to "name" a block, leave it inline with an explanatory comment for simpler control flow and better readability.
   - Segment a function body into labeled steps: precede each blank-line-separated block with a terse imperative comment naming what it does, e.g. `// Validate action`, `// Parse lines`, `// Find violations`.

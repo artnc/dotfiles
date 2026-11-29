@@ -2,7 +2,7 @@
 
 set -eu
 
-# Title the notification by event, since the Notification hook also runs this
+# Title the notification by event since the Notification hook also runs this
 # script for permission prompts and MCP forms
 if [[ "$(jq -r .hook_event_name)" == Notification ]]; then
   title='Claude needs input'
@@ -13,7 +13,7 @@ fi
 # Show notification
 dir_name="$(basename "${PWD}")"
 if [[ "$(uname)" == Darwin ]]; then
-  # Pass text as arguments instead of interpolating it into the script, so that
+  # Pass text as arguments instead of interpolating it into the script so that
   # a quote in the directory name can't break or inject AppleScript
   osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' "${dir_name}" "${title}"
 else
@@ -39,7 +39,7 @@ fi
 # appends. `-e` aborts on an empty file (e.g. mid-write by another session),
 # which jq would otherwise "sort" into a blank `settings.json`
 new_json="$(jq -eS 'walk(if type == "array" then unique else . end)' "${global_settings}")"
-# Rewrite only on change, since each write reloads settings in all running
+# Rewrite only on change since each write reloads settings in all running
 # sessions and lets them read a half-written file
 if [[ ${new_json} != "$(< "${global_settings}")" ]]; then
   echo "${new_json}" > "${global_settings}"

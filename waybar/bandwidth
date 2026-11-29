@@ -22,7 +22,7 @@ read -r rx tx <<< "$(totals)"
 while true; do
   # Check connectivity during the sleep so that each delta still covers 5
   # seconds. Cap `ping` at 4 seconds since it otherwise waits 2 RTTs for a lost
-  # reply. Any reply counts as online, so that one dropped packet doesn't flash
+  # reply. Any reply counts as online so that one dropped packet doesn't flash
   # red. The RTT is empty if no reply came
   sleep 5 &
   connectivity="$(nmcli -t -f CONNECTIVITY general 2> /dev/null || echo unknown)"
@@ -30,7 +30,7 @@ while true; do
   wait
   read -r new_rx new_tx <<< "$(totals)"
 
-  # Trust the ping to decide if the internet is reachable, since it's more
+  # Trust the ping to decide if the internet is reachable since it's more
   # trustworthy than `nm-applet`. Use NetworkManager's own check only to detect a
   # captive portal. Its "limited" state means no internet (e.g. an ISP outage),
   # so that stays red

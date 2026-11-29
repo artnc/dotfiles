@@ -64,7 +64,7 @@ export default () => {
 
   // Drop thinking blocks before rendering so that a thinking-only turn renders
   // zero lines instead of the placeholder. Only while hidden, and restore the
-  // full message afterward, so that Ctrl+T can still reveal thinking on demand
+  // full message afterward so that Ctrl+T can still reveal thinking on demand
   const updateContent = AssistantMessageComponent.prototype.updateContent;
   AssistantMessageComponent.prototype.updateContent = function (
     message,

@@ -1,5 +1,5 @@
 # Drop duplicate PATH entries, which nested shells and re-sourcing .zshrc via
-# `z` add, since init commands such as the one below prepend to PATH each time
+# `z` add since init commands such as the one below prepend to PATH each time
 typeset -U path
 
 # Doing this here instead of in .zshrc so that Claude Code can run node etc
@@ -21,7 +21,7 @@ if [[ -x /usr/bin/chromium ]]; then
   export PLAYWRIGHT_MCP_EXECUTABLE_PATH=/usr/bin/chromium
 fi
 
-# Point SSH at the agent that `ssh-agent.socket` starts on demand, so that
+# Point SSH at the agent that `ssh-agent.socket` starts on demand so that
 # KeePassXC can load my SSH key into it on unlock. Set here so that Sway apps (via
 # `.zprofile`) and mosh sessions inherit it. Keep an existing value, e.g. from macOS
 # launchd or a forwarded agent

@@ -79,7 +79,7 @@ audit_nonsymlinks() {
 # Merge tracked keys into a JSON file that we can't symlink because its owner
 # rewrites it via temp file + rename(), which replaces a symlink with a regular
 # file on the first write. Values in src win, and untracked keys in dst are kept.
-# Arrays get the union of both, so that dst keeps entries that its owner added
+# Arrays get the union of both so that dst keeps entries that its owner added
 # (e.g. permissions I approve in Antigravity). Thus deleting an entry from src
 # doesn't delete it from dst
 merge_json() {
@@ -207,7 +207,7 @@ else
   ensure_symlink yay/config.json ~/.config/yay/config.json
   ensure_symlink zsh/.zprofile ~/.zprofile
 fi
-# Point `~/git/dotfiles` at this repo, since Codespaces clones it elsewhere but
+# Point `~/git/dotfiles` at this repo since Codespaces clones it elsewhere but
 # hooks and scripts (e.g. in `claude/settings.json` and `tmux/.tmux.conf`)
 # hardcode that path
 if [[ -n ${CODESPACES:-} ]]; then
@@ -444,11 +444,11 @@ EOF
   fi
 
   # Set GNOME interface settings, which GTK apps read. Use the same fonts as
-  # `fontconfig/fonts.conf`. Make libadwaita apps (e.g. Ghostty) dark, since
+  # `fontconfig/fonts.conf`. Make libadwaita apps (e.g. Ghostty) dark since
   # libadwaita doesn't support `GTK_THEME`, and setting it strips the background
   # from Ghostty's toasts
   while read -r key value; do
-    # Check the schema instead of just `gsettings`, since headless machines can
+    # Check the schema instead of just `gsettings` since headless machines can
     # have glib2 without `gsettings-desktop-schemas`, which makes every `get`
     # and `set` fail with "No such schema “org.gnome.desktop.interface”"
     if ! gsettings list-keys org.gnome.desktop.interface &> /dev/null; then
@@ -496,7 +496,7 @@ EOF
 
   # Install my /etc files from etc/common, then from this machine's overlay (e.g.
   # etc/x13). Drop-ins are named 90-dotfiles.* in etc/common and 91-dotfiles.*
-  # in overlays, so that overlays win and stale ones are findable
+  # in overlays so that overlays win and stale ones are findable
   etc_changed=()
   etc_wanted=' '
   while read -r src; do
@@ -585,7 +585,7 @@ else
 fi
 
 # Install tmux-resurrect, which `tmux/.tmux.conf` loads. Clone it instead of
-# using TPM or a package manager, so that it installs the same way on every OS
+# using TPM or a package manager so that it installs the same way on every OS
 if [[ -d ~/.tmux/plugins/tmux-resurrect ]]; then
   logI 'Found existing tmux-resurrect'
 else
@@ -632,7 +632,7 @@ else
   if pgrep -u "${UID}" -x ghostty &> /dev/null; then
     reload ghostty pkill -u "${UID}" -USR2 -x ghostty
   fi
-  # Pass Sway's live IPC socket, since SSH lacks `SWAYSOCK` and tmux can keep a
+  # Pass Sway's live IPC socket since SSH lacks `SWAYSOCK` and tmux can keep a
   # stale one. Skip `SIGUSR2` for Waybar when reloading Sway: Sway restarts
   # `swaybar_command` on reload, and signaling the new Waybar before it installs
   # its handler kills it
@@ -686,7 +686,7 @@ if tmux list-sessions &> /dev/null; then
       pid="${session_file##*/}"
       # Skip stale session files whose PID is gone or reused
       [[ $(ps -o comm= -p "${pid}") == *agy ]] || continue
-      # Skip sessions that still run the installed binary. Compare inodes,
+      # Skip sessions that still run the installed binary. Compare inodes
       # since pacman deletes the old binary while the self-updater of a
       # writable install renames it to `agy.<timestamp>.old`. Ask `lsof` on
       # macOS, which lacks `/proc`

@@ -39,7 +39,7 @@ defaults write com.apple.menuextra.clock ShowSeconds -bool true                 
 defaults write com.apple.screencapture location -string "/private/tmp"                                              # Save screenshots to /tmp instead of Desktop
 defaults write com.apple.spaces spans-displays -bool true                                                           # All displays share one space (disable "Displays have separate Spaces")
 
-# Disable hotkeys. Write via `defaults` instead of PlistBuddy, since cfprefsd
+# Disable hotkeys. Write via `defaults` instead of PlistBuddy since cfprefsd
 # caches the plist and can overwrite direct edits to the file. This also creates
 # the `AppleSymbolicHotKeys` dict if it's missing, where PlistBuddy's `Add` fails
 disable_hotkey() {

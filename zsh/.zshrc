@@ -8,7 +8,7 @@ zmodload zsh/datetime # Provides EPOCHREALTIME, avoiding `date` forks
 start=${EPOCHREALTIME}
 
 # Alias Tailscale's macOS CLI before defining functions that call it (e.g.
-# `send()`), since zsh expands aliases when it parses a function body
+# `send()`) since zsh expands aliases when it parses a function body
 # https://tailscale.com/kb/1080/cli/?tab=macos#using-the-cli
 tailscale_mac='/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 if [[ ${IS_MAC} == true ]] && [[ -f ${tailscale_mac} ]]; then
@@ -322,7 +322,7 @@ function send() (
   shift
 
   # Expand a bare number host to a LAN IP, e.g. `42:~/` to `192.168.0.42:~/`.
-  # Swap a Tailscale machine name for its IP, since MagicDNS names don't
+  # Swap a Tailscale machine name for its IP since MagicDNS names don't
   # resolve on machines that run Tailscale with `--accept-dns=false`
   if [[ ${dest} == <->:* ]]; then
     dest="192.168.0.${dest}"
@@ -367,7 +367,7 @@ function ssh() (
   fi
 
   # Translate -p flag, which mosh treats differently from ssh. Keep the original
-  # args for plain ssh, since a `-p` in a remote command (e.g. `mkdir -p`) isn't
+  # args for plain ssh since a `-p` in a remote command (e.g. `mkdir -p`) isn't
   # a port
   local -r args=("$@")
   local ssh_port=() mosh_args=()
@@ -384,7 +384,7 @@ function ssh() (
     esac
   done
 
-  # Use mosh only for a bare host and only if present on both local and remote,
+  # Use mosh only for a bare host and only if present on both local and remote
   # since the probe would append its check to any remote command and mosh
   # rejects ssh-only flags. ControlMaster reuses the probe's auth session and
   # typed password for the real connection. Key the socket by connection (`%C`)
@@ -464,7 +464,7 @@ function gitprompt {
     local -r num_stashes="$(git stash list | wc -l | awk '{print $1}')"
     local -r stashmarker="$([[ "${num_stashes}" != '0' ]] && printf '*%.0s' {1..${num_stashes}})"
     local -r cleanliness="$([[ $(git status --porcelain 2> /dev/null | tail -n1) != '' ]] && echo 'red' || echo 'blue')"
-    # Double any `%` (e.g. in a "Bump to 50%" subject), since the prompt expands
+    # Double any `%` (e.g. in a "Bump to 50%" subject) since the prompt expands
     # this output's `%` escapes
     echo "%B%{$fg[$cleanliness]%} ${branch//\%/%%}$stashmarker%{$reset_color%}%b"
   fi
@@ -496,7 +496,7 @@ export PATH
 PATH="${HOME}/.local/bin:${HOME}/bin:${PATH}"
 
 # Homebrew. Run this before the `_command_exists` checks below (e.g. for `rg`
-# and `fzf`), since a macOS login shell's PATH lacks `/opt/homebrew/bin` until
+# and `fzf`) since a macOS login shell's PATH lacks `/opt/homebrew/bin` until
 # `brew shellenv` adds it. Check the binary since the PATH can't find it yet
 if [[ -x /opt/homebrew/bin/brew ]]; then
   _evalcache /opt/homebrew/bin/brew shellenv
@@ -598,13 +598,13 @@ else
       yay -Sac --noconfirm
     fi
 
-    # Update Pi and its packages, since neither pacman nor apt packages Pi and
+    # Update Pi and its packages since neither pacman nor apt packages Pi and
     # `pi()` below turns off its startup update notice
     if _command_exists pi; then
       pi update --all
     fi
 
-    # Reapply dotfiles, since merged files (e.g. `~/.config/mimeapps.list`) and
+    # Reapply dotfiles since merged files (e.g. `~/.config/mimeapps.list`) and
     # new packages or symlinks don't take effect until `install.sh` reruns
     ~/git/dotfiles/install.sh
   )
@@ -759,7 +759,7 @@ export DOCKER_BUILDKIT=1
 if _command_exists fzf; then
   _evalcache fzf --zsh
   if _command_exists rg; then
-    # Exclude .git explicitly, since `~/.rgignore` doesn't apply outside ~ (e.g.
+    # Exclude .git explicitly since `~/.rgignore` doesn't apply outside ~ (e.g.
     # in Codespaces' `/workspaces`)
     # https://github.com/junegunn/fzf.vim/issues/121#issuecomment-546360911
     export FZF_DEFAULT_COMMAND='rg --files --hidden --glob=!.git'

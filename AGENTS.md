@@ -14,6 +14,6 @@
 ## Configs
 
 - Apply changes by running `install.sh` or its reload commands (`swaymsg reload`, `dunstctl reload`, `pkill -USR2 -x waybar`, `pkill -USR2 -x ghostty` on Linux or `Cmd+Shift+,` on macOS, `aerospace reload-config`, `tmux source-file ~/.tmux.conf`), not by logging out or restarting Sway. Test risky changes in a headless Sway (`WLR_BACKENDS=headless WLR_RENDERER=pixman sway -c ...`) with `grim` screenshots.
-- Put setup outside the repo (symlinks, `gsettings`, packages) in `install.sh` instead of one-off commands, so that a `git reset` leaves no stale state. Keep it idempotent and compatible with `DRY_RUN=1`. List any `sudo` steps for me to run.
+- Put setup outside the repo (symlinks, `gsettings`, packages) in `install.sh` instead of one-off commands so that a `git reset` leaves no stale state. Keep it idempotent and compatible with `DRY_RUN=1`. List any `sudo` steps for me to run.
 - Make changes work on Arch Linux with Sway, macOS, and GitHub Codespaces, e.g. `ghostty/config-base` is shared, while `config-linux` and `config-macos` are per OS.
 - Sort config keys alphabetically within each section, with any comment on the line above its key.

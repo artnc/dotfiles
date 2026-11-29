@@ -20,14 +20,14 @@ fail() {
 }
 
 # Get each window's usage and reset time. Count a window that has reset as 0%
-# with an unknown reset time, since the next request starts a new window. Share
+# with an unknown reset time since the next request starts a new window. Share
 # bash's clock so that the seconds until a reset are never negative. Use `-e` to
-# fail on an empty file, since jq prints nothing for it and `section()` then
+# fail on an empty file since jq prints nothing for it and `section()` then
 # fails with "arithmetic syntax error"
 now_ts="$(date +%s)"
 parsed="$(jq -er --argjson now "${now_ts}" '[(.five_hour, .seven_day) | if (.resets_at // 0) > $now then (.used_percentage // 0 | floor), (.resets_at | floor) else 0, "" end] | join(",")' "${cache_file}" 2> /dev/null)" || fail "Can't read ${cache_file}. Start ${app_name} and send a message to create it"
 
-# Split on commas instead of tabs, since `read` merges consecutive tabs and
+# Split on commas instead of tabs since `read` merges consecutive tabs and
 # shifts the fields when a reset time is empty (e.g. no active session)
 IFS=, read -r session_pct session_reset weekly_pct weekly_reset <<< "${parsed}"
 
@@ -69,14 +69,14 @@ reset_at() {
 }
 
 # Find the percentage of each 5h and 7d window that has elapsed. Count an
-# unknown reset time as a finished window, so that it never looks ahead of pace
+# unknown reset time as a finished window so that it never looks ahead of pace
 session_elapsed=$((100 - ${session_left:-0} * 100 / 18000))
 weekly_elapsed=$((100 - ${weekly_left:-0} * 100 / 604800))
 
 # Prints a limit's usage and time until reset, colored like the CPU and memory
 # modules when usage gets ahead of the elapsed time (e.g. 30% used after 10% of
 # the window) or the limit is close. Uses Pango markup with the `.warning` and
-# `.critical` colors from `style.css`, since CSS can't style part of a label
+# `.critical` colors from `style.css` since CSS can't style part of a label
 section() {
   local -r ahead=$((${1} - ${2})) text="$(printf "${section_format}" "${1}" "$(fuzzy_duration "${3}")")"
   if ((${1} >= 90 || ahead >= 25)); then
@@ -90,7 +90,7 @@ section() {
 
 # Show the time until each reset in the text, and the pace and exact reset times
 # in the tooltip. Omit the pace if the reset time is unknown. Show when the
-# cache changed, since it misses usage from other devices until the agent here
+# cache changed since it misses usage from other devices until the agent here
 # sends a message
 jq -cn \
   --arg text "${prefix} $(section "${session_pct}" "${session_elapsed}" "${session_left}") $(section "${weekly_pct}" "${weekly_elapsed}" "${weekly_left}")" \

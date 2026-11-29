@@ -1,5 +1,5 @@
 -- Auto-dismiss transient InfoBar messages (e.g. "Saved", "Undid N actions") ~2s
--- after they appear, so that they don't linger forever. Event-driven: each new
+-- after they appear so that they don't linger forever. Event-driven: each new
 -- message arms a single one-shot timer instead of polling
 local micro = import("micro")
 

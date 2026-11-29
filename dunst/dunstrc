@@ -3,7 +3,7 @@
 
 [global]
 corner_radius = 10
-# Pick actions and URLs for `dunstctl context` with fuzzel, since the default
+# Pick actions and URLs for `dunstctl context` with fuzzel since the default
 # `/usr/bin/dmenu` isn't installed
 dmenu = fuzzel --dmenu
 enable_recursive_icon_lookup = true

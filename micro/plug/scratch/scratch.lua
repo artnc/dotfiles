@@ -78,7 +78,7 @@ end
 
 -- Delete a scratch file along with micro's crash backup of it. Without this the
 -- backup outlives the discarded content and resurfaces when the Untitled-N
--- number is reused, since micro only clears a backup on a successful save
+-- number is reused since micro only clears a backup on a successful save
 local function removeScratch(path)
   os.Remove(path)
   local backup = backupPath(path)

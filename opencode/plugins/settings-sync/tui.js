@@ -47,7 +47,7 @@ export default {
     );
     let pending = Promise.resolve();
     // Start without a baseline if OpenCode hasn't written cli.json yet (e.g. on
-    // a fresh machine), since diffing against `{}` would copy every default
+    // a fresh machine) since diffing against `{}` would copy every default
     let previous = await readFile(source, "utf8").then(JSON.parse, () => null);
     const reportError = error =>
       ctx.ui.toast.show({
