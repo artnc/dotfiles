@@ -395,6 +395,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   done << 'EOF'
 --system cronie.service
 --system docker.service
+--system sshd.service
 --system tailscaled.service
 --system upower.service
 --user ssh-agent.socket
