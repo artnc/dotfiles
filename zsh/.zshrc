@@ -577,7 +577,7 @@ alias m='make'
 # Homebrew / apt / yay
 if _command_exists brew; then
   alias pn='brew install'
-  alias pu='pi update --all && claude update && brew upgrade && brew upgrade --cask && claude-restart'
+  alias pu='pi update --all && claude update && brew upgrade && brew upgrade --cask && ~/git/dotfiles/install.sh && claude-restart'
   alias px='brew uninstall'
 else
   if _command_exists apt-get; then
@@ -625,6 +625,10 @@ else
     if _command_exists pi; then
       pi update --all
     fi
+
+    # Reapply dotfiles, since merged files (e.g. `~/.config/mimeapps.list`) and
+    # new packages or symlinks don't take effect until `install.sh` reruns
+    ~/git/dotfiles/install.sh
 
     # Restart outdated Claude sessions
     if _command_exists claude; then
