@@ -584,6 +584,17 @@ else
   fi
 fi
 
+# Install tmux-resurrect, which `tmux/.tmux.conf` loads. Clone it instead of
+# using TPM or a package manager, so that it installs the same way on every OS
+if [[ -d ~/.tmux/plugins/tmux-resurrect ]]; then
+  logI 'Found existing tmux-resurrect'
+else
+  logI 'Installing tmux-resurrect...'
+  if [[ -z ${DRY_RUN:-} ]]; then
+    git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect ~/.tmux/plugins/tmux-resurrect || logE 'Failed to install tmux-resurrect'
+  fi
+fi
+
 # yazi doesn't auto-install flavors
 if command -v ya > /dev/null; then
   while read -r dep; do
