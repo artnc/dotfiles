@@ -453,18 +453,6 @@ bindkey "^[[1;5C" forward-word    # Ctrl+Right (fallback)
 bindkey "^[[1;5D" backward-word   # Ctrl+Left (fallback)
 bindkey "^[^?" backward-kill-word # Alt+Backspace (Ghostty sends ESC+DEL)
 
-# Theme
-export ZSH_THEME=""
-
-# Show red dots while waiting for completion
-export COMPLETION_WAITING_DOTS="true"
-
-# oh-my-zsh
-if [[ -d "/usr/share/oh-my-zsh" ]]; then
-  ZSH=/usr/share/oh-my-zsh
-  . "${ZSH}/oh-my-zsh.sh"
-fi
-
 # Command history settings
 export HISTSIZE=1000000
 export SAVEHIST=1000000
@@ -566,10 +554,6 @@ fi
 if ! _command_exists open; then
   alias open='xdg-open'
 fi
-
-# adb install
-alias adbd='adb -d install -d -r'
-alias adbe='adb -e install -d -r'
 
 # make
 alias m='make'
@@ -765,7 +749,7 @@ fi
 # Android Studio
 if [[ -d "${HOME}/Android/Sdk" ]]; then
   export ANDROID_HOME="${HOME}/Android/Sdk"
-  PATH="${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/tools:${PATH}"
+  PATH="${ANDROID_HOME}/platform-tools:${PATH}"
 fi
 
 # Antigravity CLI. Hide the logo art in the startup banner but keep its version

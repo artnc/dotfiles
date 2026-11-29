@@ -157,8 +157,7 @@ EOF
   fi
 }
 
-# Process all dotfiles. Symlinks for programs that I'm not currently using but
-# might try again in the future are commented out for posterity
+# Process all dotfiles
 if [[ ${os_name} == Darwin ]]; then
   ensure_symlink aerospace ~/.config/aerospace
   ensure_symlink ghostty/config-macos ~/.config/ghostty/config
