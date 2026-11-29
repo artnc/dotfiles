@@ -569,3 +569,38 @@ if command -v ya > /dev/null; then
     fi
   done < <(yq -oy '.flavor.deps[].use' yazi/package.toml)
 fi
+
+# Reload running apps so that updated configs take effect without restarting.
+# Hammerspoon auto-reloads via `hs.pathwatcher`. Ghostty handles `SIGUSR2` on
+# GTK/Linux only, while macOS still needs `Cmd+Shift+,`
+reload() {
+  local -r name="${1}"
+  shift
+  logI "Reloading ${name}..."
+  if [[ -z ${DRY_RUN:-} ]]; then
+    "$@" || logE "Failed to reload ${name}"
+  fi
+}
+if [[ ${os_name} == Darwin ]]; then
+  if command -v aerospace > /dev/null && pgrep -u "${UID}" -x AeroSpace &> /dev/null; then
+    reload aerospace aerospace reload-config
+  fi
+else
+  if pgrep -u "${UID}" -x dunst &> /dev/null; then
+    reload dunst dunstctl reload
+  fi
+  if pgrep -u "${UID}" -x ghostty &> /dev/null; then
+    reload ghostty pkill -u "${UID}" -USR2 -x ghostty
+  fi
+  # Pass Sway's live IPC socket, since SSH lacks `SWAYSOCK` and tmux can keep a
+  # stale one
+  if sway_pid="$(pgrep -u "${UID}" -xo sway 2> /dev/null)" && [[ -S "${XDG_RUNTIME_DIR:-}/sway-ipc.${UID}.${sway_pid}.sock" ]]; then
+    reload sway swaymsg -q -s "${XDG_RUNTIME_DIR}/sway-ipc.${UID}.${sway_pid}.sock" reload
+  fi
+  if pgrep -u "${UID}" -x waybar &> /dev/null; then
+    reload waybar pkill -u "${UID}" -USR2 -x waybar
+  fi
+fi
+if command -v tmux > /dev/null && tmux list-sessions &> /dev/null; then
+  reload tmux tmux source-file ~/.tmux.conf
+fi
