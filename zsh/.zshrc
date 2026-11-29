@@ -625,15 +625,9 @@ if _command_exists pi; then
     fi
   )
 fi
-if _command_exists agy; then
-  alias c='agy --dangerously-skip-permissions'
-elif _command_exists opencode; then
-  alias c='opencode'
-elif _command_exists claude; then
-  alias c='claude --dangerously-skip-permissions'
-elif _command_exists pi; then
-  alias c='pi'
-fi
+alias a='agy --dangerously-skip-permissions'
+alias c='claude --dangerously-skip-permissions'
+alias o='opencode'
 
 # fastmod
 alias fm='fastmod --accept-all --hidden'
