@@ -5,8 +5,10 @@
  * feeding it Claude-style JSON payloads on stdin
  */
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   type EditToolInput,
   type ExtensionAPI,
@@ -15,16 +17,18 @@ import {
   isWriteToolResult,
 } from "@earendil-works/pi-coding-agent";
 
+/** Find the shared checker relative to this repo, wherever it's cloned */
+const checker = resolve(
+  realpathSync(dirname(fileURLToPath(import.meta.url))),
+  "../../claude/hook-posttooluse.py",
+);
+
 export default (pi: ExtensionAPI) => {
   pi.on("tool_result", (event, ctx) => {
-    // Collect the text each tool wrote (one entry per edit, since pi's edit
-    // tool applies several replacements per call)
-    const written = isEditToolResult(event)
-      ? (event.input as EditToolInput).edits.map(e => e.newText)
-      : isWriteToolResult(event)
-        ? [(event.input as WriteToolInput).content]
-        : [];
-    if (event.isError || written.length === 0) {
+    if (
+      event.isError ||
+      (!isEditToolResult(event) && !isWriteToolResult(event))
+    ) {
       return;
     }
 
@@ -35,26 +39,65 @@ export default (pi: ExtensionAPI) => {
       (event.input.path as string).replace(/^~(?=\/|$)/, homedir()),
     );
 
-    // Run the Claude hook once per distinct write (exit code 2 means
-    // violations). Deduped because the hook rescans the whole file for each
-    // text, so repeated newTexts would report the same lines twice. spawnSync
-    // instead of pi.exec() because the latter ignores stdin, and it blocks the
-    // event loop, so cap how long one hung hook can freeze the TUI
-    const violations = [...new Set(written)].flatMap(text => {
-      const result = spawnSync(
-        `${homedir()}/git/dotfiles/claude/hook-posttooluse.py`,
-        {
-          encoding: "utf8",
-          input: JSON.stringify({
-            // Send writes as `content` so that the hook checks every line
-            tool_input: {
-              file_path: file,
-              [isWriteToolResult(event) ? "content" : "new_string"]: text,
-            },
-          }),
-          timeout: 5000,
-        },
-      );
+    // Prefer diff line numbers for edits so that duplicate text doesn't flag
+    // untouched lines and formatter rewrites don't hide violations
+    const inputs = (() => {
+      if (isWriteToolResult(event)) {
+        return [
+          { content: (event.input as WriteToolInput).content, file_path: file },
+        ];
+      }
+      const details = event.details as
+        | { diff?: string; patch?: string }
+        | undefined;
+      if (details?.patch) {
+        let line: number | undefined;
+        const touched: number[] = [];
+        for (const text of details.patch.split("\n")) {
+          const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+          if (hunk) {
+            line = Number(hunk[1]) - 1;
+            continue;
+          }
+          if (line === undefined) {
+            continue;
+          }
+          if (text.startsWith("+")) {
+            touched.push(line++);
+          } else if (text.startsWith(" ")) {
+            line++;
+          }
+        }
+        return touched.length
+          ? [{ file_path: file, touched_lines: touched }]
+          : [];
+      }
+      if (details?.diff) {
+        const touched: number[] = [];
+        for (const text of details.diff.split("\n")) {
+          const added = /^\+\s*(\d+)\b/.exec(text);
+          if (added) {
+            touched.push(Number(added[1]) - 1);
+          }
+        }
+        return touched.length
+          ? [{ file_path: file, touched_lines: touched }]
+          : [];
+      }
+      return [
+        ...new Set((event.input as EditToolInput).edits.map(e => e.newText)),
+      ].map(text => ({ file_path: file, new_string: text }));
+    })();
+
+    // Run the Claude hook (exit code 2 means violations). spawnSync instead of
+    // pi.exec() because the latter ignores stdin, so cap runtime with SIGKILL
+    const violations = inputs.flatMap(input => {
+      const result = spawnSync(checker, [], {
+        encoding: "utf8",
+        input: JSON.stringify({ tool_input: input }),
+        killSignal: "SIGKILL",
+        timeout: 5000,
+      });
       return result.status === 2 ? [result.stderr.trim()] : [];
     });
     if (violations.length === 0) {

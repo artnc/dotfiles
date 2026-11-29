@@ -4,7 +4,6 @@
     "commit": "",
     "pr": ""
   },
-  "autoCompactWindow": 200000,
   "enableAllProjectMcpServers": true,
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
@@ -13,11 +12,9 @@
     "typescript-lsp@claude-plugins-official": true
   },
   "env": {
-    "ADB_MDNS_AUTO_CONNECT": "1",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "CLAUDE_CODE_SCROLL_SPEED": "8",
-    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
-    "PLAYWRIGHT_MCP_EXECUTABLE_PATH": "/usr/bin/chromium"
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false"
   },
   "hooks": {
     "Notification": [
@@ -65,7 +62,7 @@
       }
     ]
   },
-  "model": "opus",
+  "model": "opus[1m]",
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "xhigh"
@@ -73,29 +70,17 @@
   },
   "outputStyle": "Concise",
   "permissions": {
-    "allow": [
-      "Bash(adb *)",
-      "WebFetch(domain:pypi.org)",
-      "WebFetch(domain:registry.npmjs.org)",
-      "WebFetch(domain:sts.us-east-1.amazonaws.com)"
-    ],
-    "defaultMode": "auto"
+    "defaultMode": "bypassPermissions",
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
   },
   "preferredNotifChannel": "notifications_disabled",
   "sandbox": {
-    "autoAllowBashIfSandboxed": true,
-    "enabled": true,
-    "excludedCommands": [
-      "adb"
-    ],
-    "filesystem": {
-      "allowWrite": [
-        "/tmp",
-        "~/.cache/mise",
-        "~/.local/state/mise",
-        "~/Library/Caches/mise"
-      ]
-    }
+    "enabled": false
   },
   "skipDangerousModePermissionPrompt": true,
   "statusLine": {

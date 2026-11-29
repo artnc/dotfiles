@@ -561,7 +561,24 @@ alias m='make'
 # Homebrew / apt / yay
 if _command_exists brew; then
   alias pn='brew install'
-  alias pu='pi update --all && claude update && brew upgrade && brew upgrade --cask && ~/git/dotfiles/install.sh && claude-restart'
+  function pu() (
+    set -e
+    if _command_exists agy; then
+      agy update
+    fi
+    if _command_exists claude; then
+      claude update
+    fi
+    if _command_exists pi; then
+      pi update --all
+    fi
+    brew upgrade
+    brew upgrade --cask
+    ~/git/dotfiles/install.sh
+    if _command_exists claude; then
+      claude-restart
+    fi
+  )
   alias px='brew uninstall'
 else
   if _command_exists apt-get; then
@@ -594,6 +611,12 @@ else
       sudo apt full-upgrade -y
       sudo apt autoremove --purge -y
       sudo apt clean
+      if _command_exists agy; then
+        agy update
+      fi
+      if _command_exists claude; then
+        claude update
+      fi
     else
       _pacman_remove_orphans
       # https://unix.stackexchange.com/a/574496
@@ -637,13 +660,13 @@ if _command_exists pi; then
   )
 fi
 if _command_exists agy; then
-  alias c='agy'
+  alias c='agy --dangerously-skip-permissions'
 elif _command_exists opencode; then
   alias c='opencode'
 elif _command_exists claude; then
   alias c='claude --dangerously-skip-permissions'
 elif _command_exists pi; then
-  alias c='pi update --extensions &> /dev/null; pi'
+  alias c='pi'
 fi
 
 # fastmod

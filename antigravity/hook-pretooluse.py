@@ -3,7 +3,6 @@
 import difflib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,49 +12,35 @@ import tempfile
 # https://antigravity.google/docs/hooks
 hook_input = json.load(sys.stdin)
 os.chdir(hook_input.get("cwd") or ".")
-tool_call = hook_input["toolCall"]
-args = tool_call["args"]
+args = hook_input["toolCall"]["args"]
 
-# Rewrite shell commands to their token-saving rtk equivalents, since rtk 0.42.1
-# has no `rtk hook` processor for Antigravity. `rtk rewrite` prints nothing if
-# the command has no equivalent. `allow` defers to the normal permission policy
-# (unlike `auto_approve`). Antigravity denies the call if `decision` is missing
-if tool_call["name"] == "run_command":
-    rewritten = (
-        shutil.which("rtk")
-        and subprocess.run(
-            ["rtk", "rewrite", args["CommandLine"]], capture_output=True, text=True
-        ).stdout.strip()
-    )
-    print(
-        json.dumps(
-            {
-                "decision": "allow",
-                **({"overwrite": {"CommandLine": rewritten}} if rewritten else {}),
-            }
-        )
-    )
+# Ignore tools without a target file path (e.g. an open session whose cached
+# `hooks.json` still routes `run_command` here)
+if not (path := args.get("Path") or args.get("TargetFile")):
+    print('{"decision": "allow"}')
     sys.exit(0)
 
 # Read the pre-edit file, which doesn't exist yet for new files. Replace bytes
 # that aren't UTF-8 so that such files don't crash the hook. Gemini 4 models
 # call `write_file` and `edit_file`, whose argument names differ from those of
 # the `write_to_file` and `*replace_file_content` tools that the docs list
-file = os.path.expanduser(args.get("Path") or args["TargetFile"])
+file = os.path.expanduser(path)
 try:
     old = open(file, encoding="utf-8", errors="replace").read()
 except OSError:
     old = ""
 
 # Simulate the edit, since Antigravity's PostToolUse hooks can't send feedback
-# to the model
+# to the model. `edit_file` (`Target`) always replaces every occurrence, while
+# `*replace_file_content` (`TargetContent`) only does so when `AllowMultiple` is
+# true
 if (written := args.get("Content", args.get("CodeContent"))) is None:
     content = old
     for c in args.get("Edits") or args.get("ReplacementChunks") or [args]:
         content = content.replace(
             c.get("Target", c.get("TargetContent")),
             c.get("Replacement", c.get("ReplacementContent")),
-            -1 if c.get("AllowMultiple") else 1,
+            -1 if "Target" in c or c.get("AllowMultiple") else 1,
         )
 else:
     content = old + written if args.get("Append") else written

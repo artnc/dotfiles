@@ -12,6 +12,15 @@ fi
 # (60000-60010). Set here because mosh starts the server via non-interactive `zsh -c`
 export MOSH_SERVER_NETWORK_TMOUT=604800
 
+# Discover wirelessly paired Android devices over mDNS across all shells and
+# coding agents
+export ADB_MDNS_AUTO_CONNECT=1
+
+# Point Playwright MCP at Arch's system Chromium instead of downloading its own
+if [[ -x /usr/bin/chromium ]]; then
+  export PLAYWRIGHT_MCP_EXECUTABLE_PATH=/usr/bin/chromium
+fi
+
 # Point SSH at the agent that `ssh-agent.socket` starts on demand, so that
 # KeePassXC can load my SSH key into it on unlock. Set here so that Sway apps (via
 # `.zprofile`) and mosh sessions inherit it. Keep an existing value, e.g. from macOS

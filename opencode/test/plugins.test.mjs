@@ -213,7 +213,7 @@ test("checker timeout leaves the successful tool result intact", async () => {
 for (const [name, result, expected] of [
   [
     "rewrites successful commands",
-    { status: 0, stdout: "rtk git status\n" },
+    { status: 0, stdout: '{"command":"rtk git status"}\n' },
     "rtk git status",
   ],
   [
@@ -222,7 +222,7 @@ for (const [name, result, expected] of [
       error: { code: "ETIMEDOUT" },
       signal: "SIGKILL",
       status: null,
-      stdout: "partial",
+      stdout: '{"command":"partial',
     },
     "git status",
   ],
@@ -232,13 +232,19 @@ for (const [name, result, expected] of [
     "git status",
   ],
   [
-    "preserves commands on empty output",
-    { status: 0, stdout: "" },
+    "preserves commands on empty JSON object",
+    { status: 0, stdout: "{}\n" },
+    "git status",
+  ],
+  [
+    "preserves commands on malformed JSON",
+    { status: 0, stdout: "not json\n" },
     "git status",
   ],
 ]) {
   test(`RTK ${name}`, async () => {
-    mock.method(childProcess, "spawnSync", (_command, _args, options) => {
+    mock.method(childProcess, "spawnSync", (_command, args, options) => {
+      assert.deepEqual(args, ["hook", "opencode", "git status"]);
       assert.equal(options.timeout, 5000);
       assert.equal(options.killSignal, "SIGKILL");
       return result;

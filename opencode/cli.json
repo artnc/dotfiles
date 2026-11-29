@@ -40,7 +40,7 @@
     "grouping": "auto",
     "image_preview": false,
     "permissions": "prompt",
-    "scrollbar": true,
+    "scrollbar": false,
     "sidebar": "hide",
     "thinking": "hide",
     "tps": false,

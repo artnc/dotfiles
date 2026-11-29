@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Prints Claude usage as Waybar JSON, e.g. "CC 12% 4.6h 41% 2.4d" for the
+# Prints coding-agent usage as Waybar JSON, e.g. "CC 12% 4.6h 41% 2.4d" for the
 # session and weekly limits and the time until each resets. Reads the
-# `rate_limits` that the Claude Code status line caches (see `statusLine` in
-# `claude/settings.json`), since polling api.anthropic.com/api/oauth/usage
-# every minute fails with HTTP 429 ("Rate limited. Please try again later.")
-# after a few calls
+# `rate_limits` JSON that the agent's status line caches (see `statusLine` in
+# `antigravity/settings.json` and `claude/settings.json`)
 
 set -eu
 
-cache_file="${HOME}/.cache/claude_rate_limits.json"
+prefix="${1}"
+cache_file="${2}"
+app_name="${3}"
 # Pad fields to fixed widths so that the module doesn't resize
 section_format='%3s%% %4s'
 
 # Print question marks with the reason in the tooltip, then exit
 fail() {
   local -r section="$(printf "${section_format}" '?' '?')"
-  jq -cn --arg text "CC ${section} ${section}" --arg tooltip "${1}" '{$text, $tooltip}'
+  jq -cn --arg text "${prefix} ${section} ${section}" --arg tooltip "${1}" '{$text, $tooltip}'
   exit 0
 }
 
@@ -25,7 +25,7 @@ fail() {
 # fail on an empty file, since jq prints nothing for it and `section()` then
 # fails with "arithmetic syntax error"
 now_ts="$(date +%s)"
-parsed="$(jq -er --argjson now "${now_ts}" '[(.five_hour, .seven_day) | if (.resets_at // 0) > $now then (.used_percentage // 0 | floor), (.resets_at | floor) else 0, "" end] | join(",")' "${cache_file}" 2> /dev/null)" || fail "Can't read ${cache_file}. Start Claude Code and send a message to create it"
+parsed="$(jq -er --argjson now "${now_ts}" '[(.five_hour, .seven_day) | if (.resets_at // 0) > $now then (.used_percentage // 0 | floor), (.resets_at | floor) else 0, "" end] | join(",")' "${cache_file}" 2> /dev/null)" || fail "Can't read ${cache_file}. Start ${app_name} and send a message to create it"
 
 # Split on commas instead of tabs, since `read` merges consecutive tabs and
 # shifts the fields when a reset time is empty (e.g. no active session)
@@ -35,8 +35,8 @@ IFS=, read -r session_pct session_reset weekly_pct weekly_reset <<< "${parsed}"
 session_left="${session_reset:+$((session_reset - now_ts))}"
 weekly_left="${weekly_reset:+$((weekly_reset - now_ts))}"
 
-# Formats a number of seconds like the Claude Code status line: "Xm" under 1h,
-# "X.Yh" under 1d, else "X.Yd"
+# Formats a number of seconds like the status line: "Xm" under 1h, "X.Yh" under
+# 1d, else "X.Yd"
 fuzzy_duration() {
   local -r diff="${1}"
   if [[ -z ${diff} ]]; then
@@ -90,9 +90,9 @@ section() {
 
 # Show the time until each reset in the text, and the pace and exact reset times
 # in the tooltip. Omit the pace if the reset time is unknown. Show when the
-# cache changed, since it misses usage from other devices until Claude Code here
+# cache changed, since it misses usage from other devices until the agent here
 # sends a message
 jq -cn \
-  --arg text "CC $(section "${session_pct}" "${session_elapsed}" "${session_left}") $(section "${weekly_pct}" "${weekly_elapsed}" "${weekly_left}")" \
+  --arg text "${prefix} $(section "${session_pct}" "${session_elapsed}" "${session_left}") $(section "${weekly_pct}" "${weekly_elapsed}" "${weekly_left}")" \
   --arg tooltip "Session: ${session_pct}% used${session_left:+ after ${session_elapsed}% of 5h}, resets $(reset_at "${session_reset}")"$'\n'"Weekly: ${weekly_pct}% used${weekly_left:+ after ${weekly_elapsed}% of 7d}, resets $(reset_at "${weekly_reset}")"$'\n'"Updated $(fuzzy_duration "$((now_ts - $(date -r "${cache_file}" +%s)))") ago" \
   '{$text, $tooltip}'

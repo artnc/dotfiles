@@ -108,6 +108,28 @@ merge_json() {
   fi
 }
 
+# Write the recursive merge of tracked JSON files to dst (e.g. combining shared
+# and work-only Pi configs). Replaces a symlink at dst atomically via rename()
+write_merged_json() {
+  local -r dst="${1}"
+  shift
+  if ! command -v jq > /dev/null; then
+    logE "Skipping ${dst} since jq isn't installed"
+    return
+  fi
+  local -r expected="$(jq -sS 'reduce .[] as $item ({}; . * $item)' "$@")"
+  if [[ -f ${dst} && ! -L ${dst} ]] && [[ "$(< "${dst}")" == "${expected}" ]]; then
+    logI "Found matching ${dst}"
+    return
+  fi
+  logI "Writing ${dst}..."
+  if [[ -z ${DRY_RUN:-} ]]; then
+    mkdir -p "$(dirname "${dst}")"
+    printf '%s\n' "${expected}" > "${dst}.tmp"
+    mv "${dst}.tmp" "${dst}"
+  fi
+}
+
 # Merge tracked keys into an INI file that we can't symlink because its owner
 # writes secrets into it (e.g. KeePassXC's KeeShare private key) or rewrites it
 # via temp file + rename() (e.g. `xdg-mime` and Thunar's "Open With"). Values in
@@ -192,14 +214,15 @@ if [[ -n ${CODESPACES:-} ]]; then
   ensure_symlink . ~/git/dotfiles
 fi
 ensure_symlink antigravity/hooks.json ~/.gemini/config/hooks.json
-# Antigravity's settings list each OS's absolute paths, since its sandbox fails
-# every command with "readwrite ~/.cache/mise: non-absolute file path". They use
-# `proceed-in-sandbox` because `always-proceed` turns off the sandbox
+ensure_symlink antigravity/keybindings.json ~/.gemini/antigravity-cli/keybindings.json
+ensure_symlink antigravity/mcp_config.json ~/.gemini/config/mcp_config.json
 merge_json antigravity/settings.json ~/.gemini/antigravity-cli/settings.json
 ensure_symlink claude/CLAUDE.md ~/.claude/CLAUDE.md
 ensure_symlink claude/CLAUDE.md ~/.gemini/AGENTS.md
+ensure_symlink claude/keybindings.json ~/.claude/keybindings.json
 ensure_symlink claude/settings.json ~/.claude/settings.json
 ensure_symlink claude/skills ~/.claude/skills
+ensure_symlink claude/skills ~/.gemini/config/skills
 ensure_symlink ghostty/config-base ~/.config/ghostty/config-base
 ensure_symlink git/.git-template ~/.git-template
 ensure_symlink_if_artnc git/.gitconfig ~/.gitconfig
@@ -220,14 +243,19 @@ ensure_symlink opencode/plugins ~/.config/opencode/plugins
 merge_json opencode/cli.json ~/.config/opencode/cli.json
 ensure_symlink pi/extensions ~/.pi/agent/extensions
 ensure_symlink pi/keybindings.json ~/.pi/agent/keybindings.json
-ensure_symlink pi/mcp.json ~/.pi/agent/mcp.json
-ensure_symlink pi/session-summary.json ~/.pi/agent/session-summary.json
-if [[ -f pi/models.json ]]; then
-  ensure_symlink pi/models.json ~/.pi/agent/models.json
+if [[ "$(uname -n)" == 'art-macbook-pro' ]]; then
+  write_merged_json ~/.pi/agent/mcp.json pi/mcp.json pi/mcp-work.json
+  if [[ -f pi/models.json ]]; then
+    ensure_symlink pi/models.json ~/.pi/agent/models.json
+  else
+    logE "Didn't find pi/models.json! Please copy it from another machine"
+  fi
+  write_merged_json ~/.pi/agent/settings.json pi/settings.json pi/settings-work.json
 else
-  logE "Didn't find pi/models.json! Please copy it from another machine"
+  ensure_symlink pi/mcp.json ~/.pi/agent/mcp.json
+  ensure_symlink pi/settings.json ~/.pi/agent/settings.json
 fi
-ensure_symlink pi/settings.json ~/.pi/agent/settings.json
+ensure_symlink pi/session-summary.json ~/.pi/agent/session-summary.json
 ensure_symlink pi/web-search.json ~/.pi/web-search.json
 ensure_symlink ripgrep/.rgignore ~/.rgignore
 ensure_symlink tmux/.tmux.conf ~/.tmux.conf
@@ -306,7 +334,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       adwaita-fonts # Provides Adwaita Sans, which dunst and fontconfig use
       alsa-utils
       brightnessctl
-      chromium # Playwright MCP's browser. See `PLAYWRIGHT_MCP_EXECUTABLE_PATH` in `claude/settings.json`
+      chromium # Playwright MCP's browser. See `PLAYWRIGHT_MCP_EXECUTABLE_PATH` in `zsh/.zshenv`
       cliphist
       dex
       docker
@@ -329,7 +357,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       noto-fonts
       noto-fonts-cjk
       noto-fonts-emoji
-      npm # Provides the `npx` that Claude Code's Playwright MCP runs
+      npm # Provides the `npx` that Playwright MCP runs
       pacgraph
       pipewire
       pipewire-alsa
@@ -594,11 +622,12 @@ else
     reload ghostty pkill -u "${UID}" -USR2 -x ghostty
   fi
   # Pass Sway's live IPC socket, since SSH lacks `SWAYSOCK` and tmux can keep a
-  # stale one
+  # stale one. Skip `SIGUSR2` for Waybar when reloading Sway: Sway restarts
+  # `swaybar_command` on reload, and signaling the new Waybar before it installs
+  # its handler kills it
   if sway_pid="$(pgrep -u "${UID}" -xo sway 2> /dev/null)" && [[ -S "${XDG_RUNTIME_DIR:-}/sway-ipc.${UID}.${sway_pid}.sock" ]]; then
     reload sway swaymsg -q -s "${XDG_RUNTIME_DIR}/sway-ipc.${UID}.${sway_pid}.sock" reload
-  fi
-  if pgrep -u "${UID}" -x waybar &> /dev/null; then
+  elif pgrep -u "${UID}" -x waybar &> /dev/null; then
     reload waybar pkill -u "${UID}" -USR2 -x waybar
   fi
 fi

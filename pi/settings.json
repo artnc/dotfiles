@@ -1,13 +1,7 @@
 {
-  "defaultModel": "gpt-6.1-sol",
   "defaultProjectTrust": "always",
-  "defaultProvider": "duolingo-openai",
   "defaultThinkingLevel": "xhigh",
   "enableInstallTelemetry": false,
-  "enabledModels": [
-    "duolingo-anthropic/*",
-    "duolingo-openai/*"
-  ],
   "followUpMode": "all",
   "fullscreenExitOutput": "resume-hint",
   "fullscreenScrollbar": "hidden",
@@ -32,6 +26,6 @@
     "~/.claude/skills"
   ],
   "steeringMode": "all",
-  "theme": "dark",
+  "theme": "system",
   "tuiMode": "fullscreen"
 }

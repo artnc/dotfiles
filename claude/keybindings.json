@@ -1,0 +1,13 @@
+{
+  "$docs": "https://code.claude.com/docs/en/keybindings",
+  "$schema": "https://www.schemastore.org/claude-code-keybindings.json",
+  "bindings": [
+    {
+      "bindings": {
+        "ctrl+n": "command:clear",
+        "shift+tab": null
+      },
+      "context": "Chat"
+    }
+  ]
+}

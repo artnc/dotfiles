@@ -2,26 +2,23 @@
   "$schema": "https://antigravity.google/schemas/v1/settings.json",
   "agentMode": "auto",
   "altScreenMode": "always",
-  "enableTerminalSandbox": true,
+  "colorScheme": "terminal",
+  "enableTerminalSandbox": false,
   "model": "Gemini 4 Neon (XHigh)",
   "notifications": true,
   "permissions": {
-    "allow": [
-      "command(adb)",
-      "read_url(pypi.org)",
-      "read_url(registry.npmjs.org)",
-      "read_url(sts.us-east-1.amazonaws.com)",
-      "write_file(/Users/art/.local/state/mise)",
-      "write_file(/Users/art/Library/Caches/mise)",
-      "write_file(/home/art/.cache/mise)",
-      "write_file(/home/art/.local/state/mise)"
+    "deny": [
+      "read_file(**/.env)",
+      "read_file(**/.env.*)",
+      "read_file(.env)",
+      "read_file(.env.*)"
     ]
   },
   "showFeedbackSurvey": false,
   "showTips": false,
   "statusLine": {
-    "command": "jq -r 'def rl: ([.reset_in_seconds, 0] | max) as $s | ((1 - .remaining_fraction) * 100 | floor | tostring) + \"% \" + (if $s < 3600 then ($s / 60 | floor | tostring) + \"m\" elif $s < 86400 then ($s / 360 | floor / 10 | tostring) + \"h\" else ($s / 8640 | floor / 10 | tostring) + \"d\" end); (if .model.id // \"\" | startswith(\"Gemini\") then \"gemini\" else \"3p\" end) as $q | [(.workspace.current_dir | split(\"/\") | last), (.model.display_name // empty), (.cycle_mode // empty), ((.context_window.total_input_tokens // 0) / 1000 | floor | tostring) + \"k ctx\", (.quota[$q + \"-5h\"] // empty | rl), (.quota[$q + \"-weekly\"] // empty | rl), (.cost.total_usd // empty | \"$\" + (. * 100 | round / 100 | tostring))] | join(\", \")'"
+    "command": "input=\"$(cat)\"; limits=\"$(printf '%s' \"${input}\" | jq -ce '(if .model.id // \"\" | startswith(\"Gemini\") then \"gemini\" else \"3p\" end) as $q | def norm: {resets_at: (now + ([.reset_in_seconds, 0] | max)), used_percentage: ((1 - .remaining_fraction) * 100 | round)}; ((.quota[$q + \"-5h\"] | if . then {five_hour: norm} else {} end) + (.quota[$q + \"-weekly\"] | if . then {seven_day: norm} else {} end)) | select(length > 0)')\" && printf '%s\\n' \"${limits}\" > ~/.cache/antigravity_rate_limits.json.${$} && mv ~/.cache/antigravity_rate_limits.json.${$} ~/.cache/antigravity_rate_limits.json; printf '%s' \"${input}\" | jq -r 'def rl: ([.reset_in_seconds, 0] | max) as $s | ((1 - .remaining_fraction) * 100 | round | tostring) + \"% \" + (if $s < 3600 then ($s / 60 | floor | tostring) + \"m\" elif $s < 86400 then ($s / 360 | floor / 10 | tostring) + \"h\" else ($s / 8640 | floor / 10 | tostring) + \"d\" end); (if .model.id // \"\" | startswith(\"Gemini\") then \"gemini\" else \"3p\" end) as $q | [(.workspace.current_dir | split(\"/\") | last), (.model.display_name // empty), ((((.context_window.current_usage | if . then (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0) else null end) // .context_window.total_input_tokens // 0) / 1000 | floor | tostring) + \"k ctx\"), (.quota[$q + \"-5h\"] // empty | rl), (.quota[$q + \"-weekly\"] // empty | rl), (.cost.total_usd // empty | . * 100 | round | \"$\" + (. / 100 | floor | tostring) + \".\" + (. % 100 + 100 | tostring | .[1:]))] | join(\", \")'"
   },
-  "toolPermission": "proceed-in-sandbox",
+  "toolPermission": "always-proceed",
   "verbosity": "low"
 }

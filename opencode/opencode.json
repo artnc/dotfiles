@@ -7,8 +7,7 @@
   },
   "default_agent": "build",
   "instructions": [
-    "~/.claude/CLAUDE.md",
-    "~/.claude/RTK.md"
+    "~/.claude/CLAUDE.md"
   ],
   "mcp": {
     "servers": {
