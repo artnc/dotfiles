@@ -6,14 +6,7 @@ set -eu
 # Resolve repo-relative paths (e.g. `etc/common`) against this repo instead of
 # the caller's cwd
 cd "$(dirname "${BASH_SOURCE[0]}")"
-
-# Colored stderr loggers
-logE() {
-  printf '%s%s%s\n' "$(tput setaf 1 2> /dev/null)" "${1//"${HOME}"/\~}" "$(tput sgr0 2> /dev/null)" >&2
-}
-logI() {
-  printf '%s%s%s\n' "$(tput setaf 2 2> /dev/null)" "${1//"${HOME}"/\~}" "$(tput sgr0 2> /dev/null)" >&2
-}
+source ./lib.sh
 
 # Create missing symlinks within home directory
 ensure_symlink() {
@@ -24,12 +17,9 @@ ensure_symlink() {
     mkdir -p "${dst_dir}"
   fi
   if [[ -n ${CODESPACES:-} ]]; then
-    logI "Creating ${dst}..."
-    if [[ -z ${DRY_RUN:-} ]]; then
-      ln -fns "${PWD}/${src}" "${dst}"
-    fi
+    run "Creating ${dst}" ln -fns "${PWD}/${src}" "${dst}"
   # Check `-L` before `-e` since `-e` is false for a dangling symlink, which
-  # would make `ln` fail and trip `set -e`
+  # would make `ln` fail
   elif [[ -L ${dst} ]]; then
     if [[ "$(readlink "${dst}")" == "${PWD}/${src}" ]]; then
       logI "Found existing ${dst}"
@@ -39,10 +29,7 @@ ensure_symlink() {
   elif [[ -e ${dst} ]]; then
     logE "Found unsymlinked ${dst}"
   else
-    logI "Creating ${dst}..."
-    if [[ -z ${DRY_RUN:-} ]]; then
-      ln -s "${PWD}/${src}" "${dst}"
-    fi
+    run "Creating ${dst}" ln -s "${PWD}/${src}" "${dst}"
   fi
 }
 ensure_symlink_if_artnc() {
@@ -101,11 +88,7 @@ merge_json() {
     logI "Found matching ${dst}"
     return
   fi
-  logI "Updating ${dst}..."
-  if [[ -z ${DRY_RUN:-} ]]; then
-    jq -s "${merge}" "${dst}" "${src}" > "${dst}.tmp"
-    mv "${dst}.tmp" "${dst}"
-  fi
+  run "Updating ${dst}" eval 'jq -s "${merge}" "${dst}" "${src}" > "${dst}.tmp" && mv "${dst}.tmp" "${dst}"'
 }
 
 # Write the recursive merge of tracked JSON files to dst (e.g. combining shared
@@ -122,12 +105,7 @@ write_merged_json() {
     logI "Found matching ${dst}"
     return
   fi
-  logI "Writing ${dst}..."
-  if [[ -z ${DRY_RUN:-} ]]; then
-    mkdir -p "$(dirname "${dst}")"
-    printf '%s\n' "${expected}" > "${dst}.tmp"
-    mv "${dst}.tmp" "${dst}"
-  fi
+  run "Writing ${dst}" eval 'mkdir -p "$(dirname "${dst}")" && printf "%s\n" "${expected}" > "${dst}.tmp" && mv "${dst}.tmp" "${dst}"'
 }
 
 # Merge tracked keys into an INI file that we can't symlink because its owner
@@ -174,10 +152,7 @@ EOF
     logI "Found matching ${dst}"
     return
   fi
-  logI "Updating ${dst}..."
-  if [[ -z ${DRY_RUN:-} ]]; then
-    printf '%s\n' "${merged}" > "${dst}"
-  fi
+  run "Updating ${dst}" eval 'printf "%s\n" "${merged}" > "${dst}"'
 }
 
 # Process all dotfiles
@@ -188,10 +163,7 @@ if [[ ${os_name} == Darwin ]]; then
   ensure_symlink hammerspoon ~/.hammerspoon
   merge_ini keepassxc/keepassxc.ini ~/Library/Application\ Support/keepassxc/keepassxc.ini
   ensure_symlink unity/Dvorak.shortcut ~/Library/Preferences/Unity/Editor-5.x/shortcuts/default/Dvorak.shortcut
-  logI 'Applying macOS settings...'
-  if [[ -z ${DRY_RUN:-} ]]; then
-    macos/settings.sh
-  fi
+  run 'Applying macOS settings' macos/settings.sh
 else
   ensure_symlink dunst ~/.config/dunst
   ensure_symlink fontconfig ~/.config/fontconfig
@@ -404,10 +376,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   }
   logI "Found $((${#pkgs[@]} - ${#missing_pkgs[@]})) existing Arch packages"
   if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
-    logI "Installing ${missing_pkgs[*]}..."
-    if [[ -z ${DRY_RUN:-} ]]; then
-      yay -Syu --needed "${missing_pkgs[@]}" || logE 'Failed to install packages'
-    fi
+    run "Installing ${missing_pkgs[*]}" yay -Syu --needed "${missing_pkgs[@]}"
   fi
 
   # Enable services of installed packages
@@ -417,12 +386,9 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
     elif ! systemctl "${scope}" cat "${svc}" &> /dev/null; then
       logI "Skipping ${svc} since it isn't installed"
     else
-      logI "Enabling ${svc}..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        # System units need root, but `sudo` would make user units target root's
-        # service manager instead of mine
-        $([[ ${scope} == --system ]] && echo sudo) systemctl "${scope}" enable --now "${svc}" || logE "Failed to enable ${svc}"
-      fi
+      # System units need root, but `sudo` would make user units target root's
+      # service manager instead of mine
+      run "Enabling ${svc}" $([[ ${scope} == --system ]] && echo sudo) systemctl "${scope}" enable --now "${svc}"
     fi
   done << 'EOF'
 --system cronie.service
@@ -441,10 +407,7 @@ EOF
   elif [[ " $(id -nG "$(whoami)") " == *' docker '* ]]; then
     logI 'Found existing docker group membership'
   else
-    logI "Adding $(whoami) to docker group..."
-    if [[ -z ${DRY_RUN:-} ]]; then
-      sudo usermod -aG docker "$(whoami)" || logE "Failed to add $(whoami) to docker group"
-    fi
+    run "Adding $(whoami) to docker group" sudo usermod -aG docker "$(whoami)"
   fi
 
   # Set GNOME interface settings, which GTK apps read. Use the same fonts as
@@ -460,10 +423,7 @@ EOF
     elif [[ $(gsettings get org.gnome.desktop.interface "${key}") == "'${value}'" ]]; then
       logI "Found existing ${key}"
     else
-      logI "Setting ${key}..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        gsettings set org.gnome.desktop.interface "${key}" "${value}" || logE "Failed to set ${key}"
-      fi
+      run "Setting ${key}" gsettings set org.gnome.desktop.interface "${key}" "${value}"
     fi
   done << 'EOF'
 color-scheme prefer-dark
@@ -479,10 +439,7 @@ EOF
     elif [[ "$(xfconf-query -c "${channel}" -p "${prop}" 2> /dev/null)" == "${value}" ]]; then
       logI "Found existing ${channel}${prop}"
     else
-      logI "Setting ${channel}${prop}..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        xfconf-query -c "${channel}" -p "${prop}" -n -t "${type}" -s "${value}" || logE "Failed to set ${channel}${prop}"
-      fi
+      run "Setting ${channel}${prop}" xfconf-query -c "${channel}" -p "${prop}" -n -t "${type}" -s "${value}"
     fi
   done << 'EOF'
 thunar /default-view string ThunarDetailsView
@@ -510,19 +467,13 @@ EOF
     if cmp -s "${src}" "${dst}"; then
       logI "Found matching ${dst}"
     else
-      logI "Installing ${dst}..."
       etc_changed+=("${dst}")
-      if [[ -z ${DRY_RUN:-} ]]; then
-        sudo install -Dm644 "${src}" "${dst}" || logE "Failed to install ${dst}"
-      fi
+      run "Installing ${dst}" sudo install -Dm644 "${src}" "${dst}"
     fi
     # The repo version is authoritative for whole files (e.g. reflector.conf),
     # so upstream changes to them are noise
     if [[ -f ${dst}.pacnew ]]; then
-      logI "Deleting ${dst}.pacnew..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        sudo rm "${dst}.pacnew" || logE "Failed to delete ${dst}.pacnew"
-      fi
+      run "Deleting ${dst}.pacnew" sudo rm "${dst}.pacnew"
     fi
   done < <(find etc/common "etc/$(uname -n)" -type f 2> /dev/null)
 
@@ -531,11 +482,8 @@ EOF
     if [[ ${etc_wanted} == *" ${dst} "* ]]; then
       continue
     fi
-    logI "Deleting ${dst}..."
     etc_changed+=("${dst}")
-    if [[ -z ${DRY_RUN:-} ]]; then
-      sudo rm "${dst}" || logE "Failed to delete ${dst}"
-    fi
+    run "Deleting ${dst}" sudo rm "${dst}"
   done < <(find /etc -name '9[01]-dotfiles.*' 2> /dev/null)
 
   # Apply changed /etc files. Dedupe the commands since several files can share
@@ -554,10 +502,7 @@ EOF
     esac
   done
   for cmd in "${!etc_cmds[@]}"; do
-    logI "Running ${cmd}..."
-    if [[ -z ${DRY_RUN:-} ]]; then
-      ${cmd} || logE "Failed to run ${cmd}"
-    fi
+    run "Running ${cmd}" ${cmd}
   done
 
   # Report stock files that my drop-ins replaced but that are still modified,
@@ -582,35 +527,24 @@ if ! command -v npm > /dev/null; then
 elif [[ "$(npm config get min-release-age)" == 3 ]]; then
   logI 'Found existing npm min-release-age'
 else
-  logI 'Setting npm min-release-age...'
-  if [[ -z ${DRY_RUN:-} ]]; then
-    npm config set min-release-age=3 || logE 'Failed to set npm min-release-age'
-  fi
+  run 'Setting npm min-release-age' npm config set min-release-age=3
 fi
 
 # Delete the RTK that its installer put in `~/.local/bin` before Arch got
 # `rtk-bin` since it shadows `/usr/bin/rtk` and `pu` would keep updating it
 if [[ -f ~/.local/bin/rtk ]] && pacman -Q rtk-bin &> /dev/null; then
-  logI 'Deleting ~/.local/bin/rtk...'
-  if [[ -z ${DRY_RUN:-} ]]; then
-    rm ~/.local/bin/rtk || logE 'Failed to delete ~/.local/bin/rtk'
-  fi
+  run 'Deleting ~/.local/bin/rtk' rm ~/.local/bin/rtk
 fi
 
 # Install RTK
 if command -v rtk > /dev/null; then
   logI 'Found existing rtk'
+elif [[ ${os_name} == Darwin ]] && command -v brew > /dev/null; then
+  run 'Installing rtk' brew install rtk
 else
-  logI 'Installing rtk...'
-  if [[ -z ${DRY_RUN:-} ]]; then
-    if [[ ${os_name} == Darwin ]] && command -v brew > /dev/null; then
-      brew install rtk || logE 'Failed to install rtk'
-    else
-      # Install to ~/.local/bin. Use `pipefail` so that `sh` exiting 0 on empty
-      # input doesn't hide a failed download
-      (set -o pipefail && curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh) || logE 'Failed to install rtk'
-    fi
-  fi
+  # Install to ~/.local/bin. Use `pipefail` so that `sh` exiting 0 on empty
+  # input doesn't hide a failed download
+  run 'Installing rtk' bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh'
 fi
 
 # Install tmux-resurrect, which `tmux/.tmux.conf` loads. Clone it instead of
@@ -618,10 +552,7 @@ fi
 if [[ -d ~/.tmux/plugins/tmux-resurrect ]]; then
   logI 'Found existing tmux-resurrect'
 else
-  logI 'Installing tmux-resurrect...'
-  if [[ -z ${DRY_RUN:-} ]]; then
-    git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect ~/.tmux/plugins/tmux-resurrect || logE 'Failed to install tmux-resurrect'
-  fi
+  run 'Installing tmux-resurrect' git clone --depth 1 https://github.com/tmux-plugins/tmux-resurrect ~/.tmux/plugins/tmux-resurrect
 fi
 
 # yazi doesn't auto-install flavors
@@ -631,10 +562,7 @@ if command -v ya > /dev/null; then
     if [[ -d ~/.config/yazi/flavors/${flavor_name}.yazi ]]; then
       logI "Found existing yazi ${flavor_name} flavor"
     else
-      logI "Installing yazi ${flavor_name} flavor..."
-      if [[ -z ${DRY_RUN:-} ]]; then
-        ya pkg install || logE "Failed to install yazi ${flavor_name} flavor"
-      fi
+      run "Installing yazi ${flavor_name} flavor" ya pkg install
     fi
   done < <(yq -oy '.flavor.deps[].use' yazi/package.toml)
 fi
@@ -642,91 +570,30 @@ fi
 # Reload running apps so that updated configs take effect without restarting.
 # Hammerspoon auto-reloads via `hs.pathwatcher`. Ghostty handles `SIGUSR2` on
 # GTK/Linux only, while macOS still needs `Cmd+Shift+,`
-reload() {
-  local -r name="${1}"
-  shift
-  logI "Reloading ${name}..."
-  if [[ -z ${DRY_RUN:-} ]]; then
-    "$@" || logE "Failed to reload ${name}"
-  fi
-}
 if [[ ${os_name} == Darwin ]]; then
   if command -v aerospace > /dev/null && pgrep -u "${UID}" -x AeroSpace &> /dev/null; then
-    reload aerospace aerospace reload-config
+    run 'Reloading aerospace' aerospace reload-config
   fi
 else
   if pgrep -u "${UID}" -x dunst &> /dev/null; then
-    reload dunst dunstctl reload
+    run 'Reloading dunst' dunstctl reload
   fi
   if pgrep -u "${UID}" -x ghostty &> /dev/null; then
-    reload ghostty pkill -u "${UID}" -USR2 -x ghostty
+    run 'Reloading ghostty' pkill -u "${UID}" -USR2 -x ghostty
   fi
   # Pass Sway's live IPC socket since SSH lacks `SWAYSOCK` and tmux can keep a
   # stale one. Skip `SIGUSR2` for Waybar when reloading Sway: Sway restarts
   # `swaybar_command` on reload, and signaling the new Waybar before it installs
   # its handler kills it
   if sway_pid="$(pgrep -u "${UID}" -xo sway 2> /dev/null)" && [[ -S "${XDG_RUNTIME_DIR:-}/sway-ipc.${UID}.${sway_pid}.sock" ]]; then
-    reload sway swaymsg -q -s "${XDG_RUNTIME_DIR}/sway-ipc.${UID}.${sway_pid}.sock" reload
+    run 'Reloading sway' swaymsg -q -s "${XDG_RUNTIME_DIR}/sway-ipc.${UID}.${sway_pid}.sock" reload
   elif pgrep -u "${UID}" -x waybar &> /dev/null; then
-    reload waybar pkill -u "${UID}" -USR2 -x waybar
+    run 'Reloading waybar' pkill -u "${UID}" -USR2 -x waybar
   fi
 fi
 if command -v tmux > /dev/null && tmux list-sessions &> /dev/null; then
-  reload tmux tmux source-file ~/.tmux.conf
+  run 'Reloading tmux' tmux source-file ~/.tmux.conf
 fi
 
-# Restart coding agent sessions in tmux panes that run an outdated version (e.g.
-# after `pu`), resuming each conversation in the same pane. Skip sessions that
-# are mid-task (e.g. one that runs this script) so that we don't interrupt them
-restart_session() {
-  local -r name="${1}"
-  local -r state="${2}"
-  local -r pid="${3}"
-  local -r pane="${4}"
-  shift 4
-  if [[ ${state} != idle ]]; then
-    logI "Skipping ${state} ${name}"
-    return
-  fi
-  logI "Restarting ${name} in pane ${pane}..."
-  if [[ -n ${DRY_RUN:-} ]]; then
-    return
-  fi
-  # Wait for the pane's shell prompt to return before typing the command
-  kill "${pid}"
-  while kill -0 "${pid}" 2> /dev/null; do sleep 0.1; done
-  tmux send-keys -t "${pane}" "$*" Enter
-}
-if tmux list-sessions &> /dev/null; then
-  shopt -s nullglob
-  if command -v claude > /dev/null; then
-    while read -r pid id pane state name; do
-      # Skip stale session files whose PID is gone or reused
-      [[ $(ps -o args= -p "${pid}") == *claude* ]] || continue
-      restart_session "Claude session ${name}" "${state}" "${pid}" "${pane}" claude --dangerously-skip-permissions --resume "${id}"
-      # Pass /dev/null so that jq doesn't read stdin when no session files exist.
-      # Skip Agent SDK sessions (e.g. under an ACP client), which also claim to
-      # be "interactive" but run in a pane that has no shell to type `claude` into
-    done < <(jq -r --arg v "$(claude --version | cut -d ' ' -f 1)" 'select(.entrypoint == "cli" and .kind == "interactive" and .version != $v and .tmux != null) | "\(.pid) \(.sessionId) \(.tmux | split(".")[-1]) \(.status) \(.name)"' ~/.claude/sessions/*.json /dev/null)
-  fi
-  # Read the session files that `antigravity/hook-status.sh` writes
-  if command -v agy > /dev/null; then
-    for session_file in "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"/agy-sessions/*; do
-      pid="${session_file##*/}"
-      # Skip stale session files whose PID is gone or reused
-      [[ $(ps -o comm= -p "${pid}") == *agy ]] || continue
-      # Skip sessions that still run the installed binary. Compare inodes
-      # since pacman deletes the old binary while the self-updater of a
-      # writable install renames it to `agy.<timestamp>.old`. Ask `lsof` on
-      # macOS, which lacks `/proc`
-      if [[ ${os_name} == Linux ]]; then
-        exe_inode="$(ls -iL "/proc/${pid}/exe" | awk '{ print $1 }')"
-      else
-        exe_inode="$(lsof -a -p "${pid}" -d txt -Fi | awk '/^i/ { print substr($0, 2); exit }')"
-      fi
-      [[ ${exe_inode} != "$(ls -iL "$(command -v agy)" | awk '{ print $1 }')" ]] || continue
-      read -r state id pane < "${session_file}"
-      restart_session "Antigravity session ${id}" "${state}" "${pid}" "${pane}" agy --dangerously-skip-permissions --conversation "${id}"
-    done
-  fi
-fi
+# Restart outdated coding agent sessions (e.g. after `pu` updates them)
+./restart-agents.sh

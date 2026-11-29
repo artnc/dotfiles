@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # Record whether this tmux session is busy or idle (the first arg) so that
-# `install.sh` can restart idle sessions after an upgrade. Antigravity has no
-# session files like Claude Code's `~/.claude/sessions/<pid>.json`
+# `restart-agents.sh` can restart idle sessions after an upgrade. Antigravity
+# has no session files like Claude Code's `~/.claude/sessions/<pid>.json`
 # https://antigravity.google/docs/hooks
 if [[ -z ${TMUX_PANE:-} ]]; then
   exit 0
