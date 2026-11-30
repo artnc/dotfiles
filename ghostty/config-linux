@@ -5,3 +5,5 @@ adjust-cell-height = 2
 bell-audio-path = ~/git/dotfiles/ghostty/bell.oga
 config-file = config-base
 font-size = 10
+# Move toasts to the top of the window
+gtk-custom-css = ~/git/dotfiles/ghostty/gtk.css

@@ -1,0 +1,8 @@
+/* Show toasts (e.g. "Copied to clipboard") at the top instead of over the
+   prompt at the bottom. libadwaita always puts toasts at the bottom, so flip
+   the overlay vertically and flip its children back. GTK applies CSS
+   transforms to input too, so mouse coordinates stay correct */
+toastoverlay,
+toastoverlay > * {
+  transform: scaleY(-1);
+}
