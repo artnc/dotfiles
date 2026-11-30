@@ -174,6 +174,8 @@ else
   merge_ini keepassxc/keepassxc.ini ~/.config/keepassxc/keepassxc.ini
   ensure_symlink sway ~/.config/sway
   ensure_symlink swaylock ~/.config/swaylock
+  ensure_symlink systemd/git-fetch.service ~/.config/systemd/user/git-fetch.service
+  ensure_symlink systemd/git-fetch.timer ~/.config/systemd/user/git-fetch.timer
   ensure_symlink waybar ~/.config/waybar
   ensure_symlink xdg-autostart ~/.config/autostart
   merge_ini xdg-mime/mimeapps.list ~/.config/mimeapps.list
@@ -396,6 +398,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
 --system sshd.service
 --system tailscaled.service
 --system upower.service
+--user git-fetch.timer
 --user ssh-agent.socket
 --user syncthing.service
 EOF
@@ -408,6 +411,15 @@ EOF
     logI 'Found existing docker group membership'
   else
     run "Adding $(whoami) to docker group" sudo usermod -aG docker "$(whoami)"
+  fi
+
+  # Let me control tailscaled without root, which `tailscale systray` needs
+  if ! command -v tailscale > /dev/null; then
+    logI "Skipping Tailscale operator since Tailscale isn't installed"
+  elif [[ "$(tailscale debug prefs | jq -r .OperatorUser)" == "$(whoami)" ]]; then
+    logI 'Found existing Tailscale operator'
+  else
+    run "Setting $(whoami) as Tailscale operator" sudo tailscale set --operator="$(whoami)"
   fi
 
   # Set GNOME interface settings, which GTK apps read. Use the same fonts as
@@ -454,6 +466,14 @@ thunar /misc-symbolic-icons-in-sidepane bool false
 thunar /shortcuts-icon-emblems bool true
 thunar /shortcuts-icon-size string THUNAR_ICON_SIZE_24
 EOF
+
+  # Point /etc/resolv.conf at resolved's stub so that NetworkManager and Tailscale
+  # both configure DNS through resolved instead of overwriting the file
+  if [[ "$(readlink /etc/resolv.conf)" == /run/systemd/resolve/stub-resolv.conf ]]; then
+    logI 'Found resolv.conf symlink'
+  else
+    run 'Linking /etc/resolv.conf to resolved stub' sudo ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+  fi
 
   # Install my /etc files from etc/common, then from this machine's overlay (e.g.
   # etc/x13). Drop-ins are named 90-dotfiles.* in etc/common and 91-dotfiles.*
@@ -589,6 +609,10 @@ else
     run 'Reloading sway' swaymsg -q -s "${XDG_RUNTIME_DIR}/sway-ipc.${UID}.${sway_pid}.sock" reload
   elif pgrep -u "${UID}" -x waybar &> /dev/null; then
     run 'Reloading waybar' pkill -u "${UID}" -USR2 -x waybar
+  fi
+  # Reload my systemd user units if their files changed (e.g. after `git pull`)
+  if [[ "$(cd systemd && systemctl --user show -P NeedDaemonReload * 2> /dev/null)" == *yes* ]]; then
+    run 'Reloading systemd user units' systemctl --user daemon-reload
   fi
 fi
 if command -v tmux > /dev/null && tmux list-sessions &> /dev/null; then

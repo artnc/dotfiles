@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch every Git repo in ~/git hourly
+
+[Timer]
+OnCalendar=hourly
+# Catch up on a run missed while logged out or powered off
+Persistent=true
+
+[Install]
+WantedBy=timers.target

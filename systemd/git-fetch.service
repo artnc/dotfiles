@@ -1,0 +1,27 @@
+[Unit]
+Description=Fetch every Git repo in ~/git
+
+[Service]
+# Let SSH remotes use the agent that KeePassXC loads my key into, like
+# `zsh/.zshenv` does
+Environment=SSH_AUTH_SOCK=%t/ssh-agent.socket
+# Skip repos without a remote, then spread the rest evenly over the hour until
+# the next run of `git-fetch.timer`. Time each fetch from the start of the run
+# (bash's `SECONDS`) so that slow fetches don't push back later ones. Retry a
+# failed fetch once a minute later since a run that starts on login or resume
+# can start before the network is up. Keep going after a failed fetch but exit
+# nonzero so that `systemctl --user --failed` shows it. Don't replace a
+# `FETCH_HEAD` that I fetched by hand and haven't used yet. Use `-C` instead of
+# `--git-dir` since the latter makes Git treat the cwd (`~`) as the work tree.
+# Reuse a shared SSH connection but don't start one since systemd would kill
+# its `ControlPersist` master (and any session that I multiplex over it) when
+# this unit exits. Make SSH fail instead of prompt (`BatchMode`) since a GUI
+# askpass would hang the fetch until the timeout. Append these SSH options to
+# the repo's `core.sshCommand` since `GIT_SSH_COMMAND` overrides it. Time out a
+# hung fetch since it'd keep this unit active, which makes the timer skip its
+# runs. Run auto maintenance outside the timeout so that a slow repack can
+# finish, and in the foreground since systemd kills leftover processes when the
+# unit exits. Skip it where `maintenance.auto` is false like Git does after a
+# fetch. `$$` escapes `$` from systemd
+ExecStart=/usr/bin/bash -c 'shopt -s nullglob; repos=(); for repo in "%h"/git/*/; do [[ -e $${repo}.git && -n $$(git -C "$${repo}" remote) ]] && repos+=("$${repo}"); done; status=0; for i in "$${!repos[@]}"; do delay=$$((i * 3600 / $${#repos[@]} - SECONDS)); ((delay > 0)) && sleep "$${delay}"; tries=0; until GIT_SSH_COMMAND="$$(git -C "$${repos[i]}" config core.sshCommand || echo ssh) -o BatchMode=yes -o ControlMaster=no" timeout 10m git -C "$${repos[i]}" -c maintenance.auto=false fetch --all --no-write-fetch-head --prune --quiet; do ((++tries < 2)) || { echo "Failed to fetch $${repos[i]}" >&2; status=1; break; }; sleep 60; done; [[ $$(git -C "$${repos[i]}" config --type=bool --default=true maintenance.auto) == true ]] && git -C "$${repos[i]}" -c gc.autoDetach=false maintenance run --auto --quiet; done; exit "$${status}"'
+Type=exec
