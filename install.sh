@@ -149,7 +149,8 @@ merge_ini() {
   # Print the merged INI only if a tracked key differs. Declare separately so
   # that a Python error trips `set -e`
   local merged
-  merged="$(
+  # Bash 3.2 misparses apostrophes in this heredoc if the substitution is quoted
+  merged=$(
     python3 - "${src}" "${dst}" << 'EOF'
 import configparser
 import sys
@@ -168,7 +169,7 @@ if any(dst.get(s, k, fallback=None) != v for s in src.sections() for k, v in src
     dst.read_dict(src)
     dst.write(sys.stdout, space_around_delimiters=False)
 EOF
-  )"
+  )
   if [[ -z ${merged} ]]; then
     logI "Found matching ${dst}"
     return
