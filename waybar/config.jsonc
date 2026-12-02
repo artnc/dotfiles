@@ -67,6 +67,13 @@
     "format": "DISK {}",
     "interval": 60
   },
+  // Show Tinfoil inference spend this month. Click to open the dashboard
+  "custom/tinfoil": {
+    "exec": "~/.config/waybar/tinfoil",
+    "interval": 300,
+    "on-click": "xdg-open https://dash.tinfoil.sh",
+    "return-type": "json"
+  },
   // Show days since the last full system upgrade
   "custom/upgraded": {
     "exec": "~/.config/waybar/upgraded",
@@ -99,6 +106,7 @@
     "custom/bandwidth",
     "pulseaudio",
     "battery",
+    "custom/tinfoil",
     "custom/antigravity",
     "custom/claude",
     "clock",

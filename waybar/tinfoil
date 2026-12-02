@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Prints Tinfoil inference spend since the start of this month as Waybar JSON,
+# e.g. "TF $9.10". Doesn't pad the amount since its width only changes when it
+# crosses a power of 10 (e.g. $9.99 to $10.00) or resets on the 1st
+# https://docs.tinfoil.sh/api-reference/account/get-usage
+
+set -euo pipefail
+
+key_file=~/.config/tinfoil/admin_key
+
+# Print a question mark with the reason in the tooltip, then exit. Escape the
+# reason since Waybar parses tooltips as Pango markup, which drops the whole
+# tooltip on e.g. an HTML error page ("Unknown tag 'html'"). Truncate it so that
+# a long body doesn't fill the screen
+fail() {
+  jq -cn --arg tooltip "${1}" '{text: "TF ?", tooltip: ($tooltip[:500] | @html)}'
+  exit 0
+}
+
+if [[ ! -r ${key_file} ]]; then
+  fail "Can't read ${key_file/#"${HOME}"/\~}. Save an unscoped admin key from https://dash.tinfoil.sh there"
+fi
+
+# Count from local midnight on the 1st instead of using the API's `period`
+# preset, which follows the billing cycle instead of the calendar month. Get
+# the UTC offset on the 1st instead of today's since a DST change in between
+# (e.g. in March) shifts midnight by an hour. Read the key via a file instead of
+# an argument so that `ps` doesn't show it. Use `--fail-with-body` so that the
+# error message reaches the tooltip
+start="$(date -d "$(date +%Y-%m-01)" +%FT%T%:z)"
+response="$(curl -sS --fail-with-body --max-time 20 -H @<(printf 'Authorization: Bearer %s\n' "$(< "${key_file}")") --get --data-urlencode "start=${start}" --data-urlencode "end=$(date +%FT%T%:z)" https://api.tinfoil.sh/api/billing/usage 2>&1)" || fail "Can't fetch Tinfoil usage: ${response}"
+
+# Format the dollar amount, e.g. "$9.10"
+cost="$(jq -er .cost <<< "${response}")" || fail "Can't parse Tinfoil usage: ${response}"
+jq -cn --arg text "$(printf 'TF $%.2f' "${cost}")" --arg tooltip "Tinfoil inference spend since $(date -d "${start}" '+%a %d %b')" '{$text, $tooltip}'
