@@ -193,6 +193,64 @@ function _adb_mdns_connect {
   done
 }
 
+# Fallback for LANs where adb's mDNS discovery finds nothing (e.g. a router that
+# drops multicast, or a phone that stops advertising because it wrongly thinks
+# that it's still connected). Scans the LAN's devices for open TCP ports in
+# Linux's ephemeral range, where wireless debugging's port lands, runs `adb
+# connect` on each, and disconnects the ones that don't come up as devices. Only
+# reaches devices that this machine has already paired with
+function _adb_scan_connect {
+  # Don't print job control messages for the background jobs below
+  setopt local_options no_monitor no_notify
+  local i target
+
+  # Find the LAN interface and this machine's address on it. Use the main
+  # table's default route since `ip route get` picks Tailscale's exit node
+  local -ra route=(${(z)"$(ip -4 route show default | head -n 1)"})
+  local -r dev="${route[${route[(i)dev]}+1]}" src="${route[${route[(i)src]}+1]}"
+  [[ -n "${dev}" && -n "${src}" ]] || return 1
+
+  # Ping every address in the /24 so that the device shows up in the neighbor
+  # table
+  for i in {1..254}; do
+    ping -c 1 -W 1 "${src%.*}.${i}" >/dev/null 2>&1 &
+  done
+  wait
+
+  # Scan the ephemeral ports (Linux's default `ip_local_port_range`) of the
+  # neighbors with randomized MAC addresses (i.e. the locally administered bit is
+  # set), which Android uses by default. Skipping other devices keeps the scan
+  # short. Over Wi-Fi, 4000 connections at a time with a 0.5 s timeout missed
+  # most of a phone's ports, but 1000 with 1.5 s found its port
+  local -ra targets=($(python3 -I -c '
+import asyncio, itertools, sys
+
+async def worker(targets):
+    for host, port in targets:
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection(host, port), 1.5)
+            w.close()
+            print(f"{host}:{port}")
+        except Exception:
+            pass
+
+async def main():
+    targets = itertools.product(sys.argv[1:], range(32768, 61000))
+    await asyncio.gather(*(worker(targets) for _ in range(1000)))
+
+asyncio.run(main())
+' $(ip -4 neigh show dev "${dev}" | awk '/lladdr/ && $3 ~ /^.[26ae]/ {print $1}')))
+
+  # Try each open port as an adb endpoint, then drop the ones that didn't come up
+  for target in "${targets[@]}"; do
+    timeout 5 adb connect "${target}" >/dev/null 2>&1 &
+  done
+  wait
+  for target in "${targets[@]}"; do
+    [[ "$(adb -s "${target}" get-state 2>/dev/null)" == device ]] || adb disconnect "${target}" >/dev/null 2>&1
+  done
+}
+
 # Ensure a wireless-debugging device of type $1 ("watch" or "phone") is connected
 # over the LAN and print its adb transport on stdout. adb discovers paired
 # devices over mDNS on its own (ADB_MDNS_AUTO_CONNECT, on by default), so the
@@ -209,9 +267,14 @@ function _adb_ensure {
     sleep 0.5
   done
 
+  # Scan the LAN in case mDNS discovery is what's broken
+  echo "No ${type} found over mDNS. Scanning the LAN for it..." >&2
+  _adb_scan_connect
+  found="$(_adb_device_of_type "${type}")" && { print -r -- "${found}"; return 0; }
+
   # Nothing appeared: this machine has probably never paired with the device.
   # Pairing is one-time
-  echo "No ${type} found over mDNS. On the device: Settings > Developer options > Wireless debugging." >&2
+  echo "No ${type} found. On the device: Settings > Developer options > Wireless debugging." >&2
   local target code
   if [[ "${type}" == phone ]]; then
     # Pair by QR code like Android Studio does. The QR code holds a made-up
