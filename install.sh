@@ -301,6 +301,14 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   if [[ "$(uname -m)" == x86_64 ]]; then
     pkgs+=(antigravity-cli claude-code reflector rtk-bin)
   fi
+  # Set up Hermes only on the machine that runs its gateway. Detect it by
+  # hermes-agent itself, and set `HERMES=1` to set up a new machine. Get Hermes
+  # from the AUR instead of its installer for the same reason as RTK. Its
+  # gateway reaches Signal through signal-cli
+  if [[ -n ${HERMES:-} ]] || pacman -Qq hermes-agent &> /dev/null; then
+    pkgs+=(hermes-agent signal-cli)
+    ensure_symlink systemd/signal-cli.service ~/.config/systemd/user/signal-cli.service
+  fi
   # pi isn't packaged: `npm install -g @earendil-works/pi-coding-agent`
 
   # List packages for graphical machines. Detect them by `sway` (or by
@@ -399,6 +407,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
 --system tailscaled.service
 --system upower.service
 --user git-fetch.timer
+--user signal-cli.service
 --user ssh-agent.socket
 --user syncthing.service
 EOF

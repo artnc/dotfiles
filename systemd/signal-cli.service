@@ -1,0 +1,17 @@
+[Unit]
+Description=Signal daemon for the Hermes gateway
+# Stop and restart along with the gateway
+PartOf=hermes-gateway.service
+
+[Service]
+# Serve every account that `signal-cli link` added instead of passing
+# `--account` so that my phone number stays out of this repo. Hermes names its
+# `SIGNAL_ACCOUNT` in each request. Bind to localhost since the endpoint has no
+# auth, and use signal-cli's documented JSON-RPC port instead of the 8080 in
+# Hermes's docs since dev servers often take 8080
+ExecStart=/usr/bin/signal-cli daemon --http 127.0.0.1:7583
+Restart=on-failure
+Type=exec
+
+[Install]
+WantedBy=hermes-gateway.service
