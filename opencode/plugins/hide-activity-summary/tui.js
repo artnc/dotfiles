@@ -2,10 +2,6 @@
 export default {
   id: "hide-activity-summary",
   setup: ctx => {
-    // Preserve native UI on versions whose internal layout hasn't been tested
-    if (ctx.app?.version !== "2.2.2") {
-      return () => {};
-    }
     const hidden = new Set();
     const viewportPadding = new Map();
     const edges = [
@@ -30,7 +26,7 @@ export default {
         : (node.plainText ?? "");
     };
     const update = async () => {
-      // Match V2.2.2's InlineToolRow, not arbitrary text with the same words
+      // Match native transcript structures, not lookalike message text
       // Host nodes aren't stable API. Leave unfamiliar layouts unchanged
       // https://opencode.ai/v2/docs/build/plugins/cli#theme-and-renderer
       const targets = new Set();
@@ -177,29 +173,53 @@ export default {
           continue;
         }
 
-        // Match the footer's agent and metadata spans, not errors or retries
-        // Keep interrupted turns because they show no error row
+        // Hide a standalone wrapper too so that its top margin doesn't linger
+        const parent = node.parent;
+        const outerRow = parent?.marginTop === 1 ? parent : undefined;
+        const row =
+          outerRow && childrenOf(outerRow).length === 1 ? outerRow : node;
+
+        // Match the location notice's two native spans, not message text
         if (typeof children[0].getTextChildren === "function") {
           const spans = children[0].textNode.children.filter(
             n => typeof n !== "string" && n.visible !== false
           );
+          if (
+            outerRow &&
+            spans.length === 2 &&
+            readText(spans[0]) === "↳ Moved to " &&
+            readText(spans[1])
+          ) {
+            targets.add(row);
+            continue;
+          }
+
+          // Match the footer's agent and metadata spans, not errors or retries
+          // Keep interrupted turns because they show no error row
           if (
             spans.length >= 2 &&
             agents.has(readText(spans[0])) &&
             spans.slice(1).every(n => readText(n).startsWith(" · ")) &&
             !spans.some(n => readText(n) === " · interrupted")
           ) {
-            const row = node.parent;
-            targets.add(
-              row && childrenOf(row).length === 1 && row.marginTop === 1
-                ? row
-                : node
-            );
+            targets.add(row);
             continue;
           }
         }
 
+        // Match the instruction refresh notice, not other system notices
         const content = childrenOf(children[0]);
+        if (
+          outerRow &&
+          content.length === 2 &&
+          readText(content[0]) === "◈" &&
+          /^Instructions updated(?:: .*)?$/u.test(readText(content[1]))
+        ) {
+          targets.add(row);
+          continue;
+        }
+
+        // Keep pending tools and other labels in the same inline layout visible
         if (
           content.length === 2 &&
           !["+", "−"].includes(readText(content[0])) &&
@@ -223,14 +243,14 @@ export default {
 
         // Remove the empty row's spacing, but keep pending tools and details
         const group = node.parent;
-        const row = group?.parent;
+        const groupRow = group?.parent;
         targets.add(
           group &&
-            row &&
+            groupRow &&
             childrenOf(group).length === 1 &&
-            childrenOf(row).length === 1 &&
-            row.marginTop === 1
-            ? row
+            childrenOf(groupRow).length === 1 &&
+            groupRow.marginTop === 1
+            ? groupRow
             : node
         );
       }

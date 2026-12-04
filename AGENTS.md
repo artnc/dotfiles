@@ -17,3 +17,4 @@
 - Put setup outside the repo (symlinks, `gsettings`, packages) in `install.sh` instead of one-off commands so that a `git reset` leaves no stale state. Keep it idempotent and compatible with `DRY_RUN=1`. List any `sudo` steps for me to run.
 - Make changes work on Arch Linux with Sway, macOS, and GitHub Codespaces, e.g. `ghostty/config-base` is shared, while `config-linux` and `config-macos` are per OS.
 - Sort config keys alphabetically within each section, with any comment on the line above its key.
+- Keep local OpenCode plugins enabled across upgrades. Match the UI structures they need rather than gating behavior on OpenCode versions. Pin versions in tests, not plugin code.

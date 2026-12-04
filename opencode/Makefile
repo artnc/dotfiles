@@ -5,3 +5,4 @@ test:
 .PHONY: test-native
 test-native:
 	node test/native/run.mjs
+	node test/native/run.mjs transcript

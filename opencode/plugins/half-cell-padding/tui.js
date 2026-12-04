@@ -2,10 +2,6 @@
 export default {
   id: "half-cell-padding",
   setup: ctx => {
-    // Keep unknown layouts untouched until their native rendering is validated
-    if (ctx.app?.version !== "2.2.2") {
-      return () => {};
-    }
     // Restore only hooks we still own when rows disappear or the plugin reloads
     const patched = new Map();
     const restore = (node, entry) => {

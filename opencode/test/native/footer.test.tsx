@@ -362,11 +362,12 @@ test("hint-like labels with unfamiliar structure remain visible", async () => {
   }
 });
 
-test("untested versions retain their native keyboard hints", async () => {
-  const f = await fixture(160, "2.2.3");
+test("a new OpenCode version still hides standalone keyboard hints", async () => {
+  const f = await fixture(160, "99.0.0");
   try {
+    expect(f.baseline).toContain("ctrl+p commands");
     await f.app.renderOnce();
-    expect(f.text()).toContain("ctrl+p commands");
+    expect(f.text()).not.toContain("ctrl+p commands");
   } finally {
     await f.stop();
   }

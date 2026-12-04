@@ -158,15 +158,14 @@ test("summary-like native controls survive in every mounted footer", async () =>
   app.cleanup();
 });
 
-test("untested OpenCode versions leave native metadata and layout untouched", async () => {
+test("a new OpenCode version still hides summaries and trims gutters", async () => {
   const { row } = summaryRow();
   const { column } = footerColumn();
-  const app = start([row, column], undefined, "2.2.3");
+  const app = start([row, column], undefined, "99.0.0");
   await app.frame();
-  assert.equal(row.visible, true);
-  assert.equal(column.paddingBottom, 1);
-  assert.equal(column.paddingLeft, 2);
-  assert.equal(app.callbacks.size, 0);
+  assert.equal(row.visible, false);
+  assert.equal(column.paddingBottom, 0);
+  assert.equal(column.paddingLeft, 0);
   app.cleanup();
 });
 
@@ -404,6 +403,56 @@ test("an error added to a hidden footer row becomes visible", async () => {
   assert.equal(row.visible, true);
   assert.equal(footer.visible, false);
   assert.equal(error.visible, true);
+  app.cleanup();
+});
+
+/** Reproduce a notice's inline row inside its top-margin session row */
+const noticeRow = content =>
+  node([node([content], { getPadding: () => ({ value: 3 }) })], {
+    marginTop: 1,
+  });
+
+test("move and instruction refresh notices disappear with their rows", async () => {
+  const move = noticeRow(
+    node([], {
+      getTextChildren: () => [],
+      textNode: {
+        children: [{ children: ["↳ Moved to "] }, { children: ["/tmp/tree"] }],
+      },
+    }),
+  );
+  const instructions = noticeRow(
+    node([
+      node([], { plainText: "◈" }),
+      node([], { plainText: "Instructions updated: AGENTS.md" }),
+    ]),
+  );
+  const app = start([move, instructions]);
+  await app.frame();
+  assert.equal(move.visible, false);
+  assert.equal(instructions.visible, false);
+  app.cleanup();
+  assert.equal(move.visible, true);
+  assert.equal(instructions.visible, true);
+});
+
+test("other notices and lookalike instruction rows stay visible", async () => {
+  const notice = noticeRow(
+    node([
+      node([], { plainText: "◈" }),
+      node([], { plainText: "Other system notice" }),
+    ]),
+  );
+  const tool = noticeRow(
+    node([
+      node([], { plainText: "→" }),
+      node([], { plainText: "Instructions updated" }),
+    ]),
+  );
+  const app = start([notice, tool]);
+  await app.frame();
+  assert.equal(notice.visible, true);
+  assert.equal(tool.visible, true);
   app.cleanup();
 });
 

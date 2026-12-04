@@ -99,12 +99,13 @@ test("previous user turns get mirrored half-cell edges without layout changes", 
   app.cleanup();
 });
 
-test("untested OpenCode versions keep native paint hooks", async () => {
+test("a new OpenCode version still paints half-cell edges", async () => {
   const { body, row } = messageBox();
-  const app = start([row], "2.2.3");
+  const app = start([row], "99.0.0");
   await app.frame();
-  assert.equal(body.renderAfter, undefined);
-  assert.equal(app.callbacks.size, 0);
+  app.paint(body);
+  assert.equal(app.cells.find(c => c.x === 1 && c.y === 2)?.glyph, "▄");
+  assert.equal(app.cells.find(c => c.x === 1 && c.y === 4)?.glyph, "▀");
   app.cleanup();
 });
 
