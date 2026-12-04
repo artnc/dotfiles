@@ -1,8 +1,13 @@
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/duolingo/pre-commit-hooks.git
     rev: 1.15.0
     hooks:
       - id: duolingo
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
   - repo: local
     hooks:
       - id: bash-syntax
