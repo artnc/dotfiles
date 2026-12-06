@@ -812,9 +812,11 @@ else
 fi
 
 # Android Studio
+# Appended, never prepended: platform-tools ships its own sqlite3, built without FTS5, and prepending it
+# shadowed /usr/bin/sqlite3 for everything that reads a full-text index.
 if [[ -d "${HOME}/Android/Sdk" ]]; then
   export ANDROID_HOME="${HOME}/Android/Sdk"
-  PATH="${ANDROID_HOME}/platform-tools:${PATH}"
+  PATH="${PATH}:${ANDROID_HOME}/platform-tools"
 fi
 
 # Antigravity CLI. Hide the logo art in the startup banner but keep its version
