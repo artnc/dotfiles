@@ -431,6 +431,13 @@ EOF
     run "Setting $(whoami) as Tailscale operator" sudo tailscale set --operator="$(whoami)"
   fi
 
+  # Restart tailscaled after an update since Arch's package doesn't restart it
+  # (unlike openssh's pacman hook). Otherwise the CLI warns 'client version
+  # "1.106.4" != tailscaled server version "1.104.7"' until reboot
+  if tailscale version --daemon --json 2> /dev/null | jq -e '.daemonLong and .long != .daemonLong' > /dev/null; then
+    run 'Restarting outdated tailscaled' sudo systemctl restart tailscaled
+  fi
+
   # Set GNOME interface settings, which GTK apps read. Use the same fonts as
   # `fontconfig/fonts.conf`. Make libadwaita apps (e.g. Ghostty) dark since
   # libadwaita doesn't support `GTK_THEME`, and setting it strips the background
