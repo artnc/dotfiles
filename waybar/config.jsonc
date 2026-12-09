@@ -87,6 +87,8 @@
     "format": "UP {text:>2}d",
     "interval": 3600
   },
+  // Let `sway/window` expand. Otherwise the left modules keep their natural width
+  "expand-left": true,
   "memory": {
     "format": "MEM {used:5.2f} GB",
     "states": {
@@ -123,10 +125,14 @@
   // Show the focused window's app since Sway hides title bars. Show the app ID
   // instead of the title, which is noisy and changes with e.g. Firefox tabs.
   // The tooltip still shows the title. It's on the left because the right
-  // modules extend past the center of the bar
+  // modules extend past the center of the bar. It fills the gap up to the
+  // right modules, and scrolling on it cycles workspaces like `sway/workspaces`
   "sway/window": {
+    "expand": true,
     "format": "{app_id}",
     "max-length": 80,
+    "on-scroll-down": "swaymsg workspace next_on_output",
+    "on-scroll-up": "swaymsg workspace prev_on_output",
     // Each matching rule rewrites the previous rule's output. Rules run in key
     // order since jsoncpp sorts object keys. Matching is case-insensitive
     "rewrite": {
