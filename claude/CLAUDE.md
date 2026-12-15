@@ -40,6 +40,7 @@ In all programming languages:
 - Avoid single-use local variables, single-use helper functions, and single-use type definitions. Prefer to simply inline them instead.
 - Avoid unnecessary indentation levels, e.g. prefer to return/continue/break early inside a block of code rather than wrapping the entire block in an `if` statement.
 - Prefer to log before performing actions ("Doing thing...") rather than afterward ("Did thing").
+- Aggressively parallelize independent network calls (API requests, queries, downloads). Start each one as soon as its inputs are ready, and wait for its result only where it's needed.
 - Prefer single-letter parameter names when defining simple lambdas (i.e. anonymous functions) as function predicates. For example: `.sort(key=lambda r: len(r))` in Python and `.filter(e => e.isCorrect)` in TypeScript.
 - Always order if-else branches and ternary operator branches so that the conditional expression has as few negations as possible, e.g. write `a == b ? c : d` instead of `a != b ? d : c`.
 - Never hand-wrap or restructure code to fit a line-length limit. Don't split calls, break strings or URLs, or add single-use variables just for width). That's the formatter's job. Comments are the exception - keep those within the limit.
