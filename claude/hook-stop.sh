@@ -2,30 +2,37 @@
 
 set -eu
 
-# Title the notification by event since the Notification hook also runs this
-# script for permission prompts and MCP forms
-if [[ "$(jq -r .hook_event_name)" == Notification ]]; then
-  title='Claude needs input'
-else
-  title='Claude finished'
-fi
+# A background result can wake the main agent and fire Stop again while other
+# agents are still working. Wait for the final Stop, but always alert for dialogs
+# https://code.claude.com/docs/en/hooks#stop-input
+title="$(jq -r '
+  if .hook_event_name == "Notification" then
+    "Claude needs input"
+  elif .hook_event_name == "Stop" and .agent_id == null
+      and all(.background_tasks[]?; .type != "subagent" and .type != "workflow") then
+    "Claude finished"
+  else
+    empty
+  end
+')"
 
-# Show notification
-dir_name="$(basename "${PWD}")"
-if [[ "$(uname)" == Darwin ]]; then
-  # Pass text as arguments instead of interpolating it into the script so that
-  # a quote in the directory name can't break or inject AppleScript
-  osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' "${dir_name}" "${title}"
-else
-  # Ignore failure on headless sessions, e.g. "GDBus.Error:org.freedesktop.DBus.Error.
-  # ServiceUnknown: The name is not activatable"
-  notify-send "${title}" "${dir_name}" 2> /dev/null || true
+# Show the toast and ring the bell only for events that need attention
+if [[ -n ${title} ]]; then
+  dir_name="$(basename "${PWD}")"
+  if [[ "$(uname)" == Darwin ]]; then
+    # Pass text as arguments instead of interpolating it into the script so that
+    # a quote in the directory name can't break or inject AppleScript
+    osascript -e 'on run argv' -e 'display notification (item 1 of argv) with title (item 2 of argv)' -e 'end run' "${dir_name}" "${title}"
+  else
+    # Ignore failure on headless sessions, e.g. "GDBus.Error:org.freedesktop.DBus.Error.
+    # ServiceUnknown: The name is not activatable"
+    notify-send "${title}" "${dir_name}" 2> /dev/null || true
+  fi
+
+  # Return the bell through Claude Code since hooks have no controlling terminal
+  # https://code.claude.com/docs/en/hooks#emit-terminal-notifications
+  echo '{"terminalSequence": "\u0007"}'
 fi
-# Ring the bell via Claude Code, which makes Ghostty play its `bell-audio-path`
-# sound. Hooks have no controlling terminal, so writes to `/dev/tty` fail. This
-# must be the script's only stdout
-# https://code.claude.com/docs/en/hooks#emit-terminal-notifications
-echo '{"terminalSequence": "\u0007"}'
 
 # Transfer Claude permission declarations from local repo to global settings
 global_settings="${HOME}/.claude/settings.json"
