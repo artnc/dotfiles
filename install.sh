@@ -348,7 +348,6 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       pipewire
       pipewire-alsa
       pipewire-pulse
-      qownnotes
       qt6-wayland # Lets Qt apps (e.g. KeePassXC) run natively instead of via XWayland
       ristretto
       sway
