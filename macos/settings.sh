@@ -12,6 +12,8 @@ defaults write NSGlobalDomain AppleICUForce24HourTime -bool true                
 defaults write NSGlobalDomain AppleInterfaceStyle -string "Dark"                                                    # Dark mode
 defaults write NSGlobalDomain AppleReduceDesktopTinting -bool true                                                  # Reduce wallpaper tinting in windows
 defaults write NSGlobalDomain AppleShowScrollBars -string "Always"                                                  # Always show scrollbars
+defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false                                        # Disable smart dashes
+defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false                                       # Disable smart quotes
 defaults write NSGlobalDomain com.apple.swipescrolldirection -bool false                                            # Disable natural scrolling
 defaults write NSGlobalDomain com.apple.trackpad.scaling -float 3                                                   # Max trackpad tracking speed
 defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true                                                # Tap to click
