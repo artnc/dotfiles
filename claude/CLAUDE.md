@@ -20,6 +20,13 @@ When writing English prose such as code comments, documentation, and PR descript
 - Use first-person "I" for personal projects and "we" for shared or team docs.
 - Mimic ASD-STE100 Simplified Technical English.
 
+In Git commit messages:
+
+- Write a single terse line in imperative mood and sentence case, e.g. `Fix date range regression` or `Remove matrix chart grid lines`. It must not exceed 72 characters.
+- Never use Conventional Commits prefixes (e.g. `feat:`, `fix:`, `chore:`).
+- Never end the subject line with a period.
+- Omit commit bodies and trailers, e.g. `Co-Authored-By:`.
+
 In GitHub pull requests:
 
 - Never use the draft PR feature. Just create the PR as ready for review.
