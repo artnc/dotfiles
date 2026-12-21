@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prints coding-agent usage as Waybar JSON, e.g. "CC 12% 4.6h 41% 2.4d" for the
-# session and weekly limits and the time until each resets. Reads the
+# Prints coding-agent usage as Waybar JSON, e.g. "AGY 12% 4.6h 41% 2.4d" for
+# the session and weekly limits and the time until each resets. Reads the
 # `rate_limits` JSON that the agent's status line caches (see `statusLine` in
-# `antigravity/settings.json` and `claude/settings.json`)
+# `antigravity/settings.json`)
 
 set -eu
 

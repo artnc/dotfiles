@@ -53,13 +53,6 @@
     "restart-interval": 5,
     "return-type": "json"
   },
-  // Show Claude.ai session and weekly usage limits. Click to open the usage page
-  "custom/claude": {
-    "exec": "~/.config/waybar/agent_usage CC ~/.cache/claude_rate_limits.json 'Claude Code'",
-    "interval": 60,
-    "on-click": "xdg-open https://claude.ai/settings/usage",
-    "return-type": "json"
-  },
   // Show usage of `/`, plus `/home` if it's a separate filesystem. The second
   // line of output is the tooltip
   "custom/disk": {
@@ -110,7 +103,6 @@
     "battery",
     "custom/tinfoil",
     "custom/antigravity",
-    "custom/claude",
     "clock",
     "tray"
   ],
