@@ -183,9 +183,11 @@ bindsym Control+Mod1+d exec sleep 0.3 && wtype $(printf %s YXJ0QGR1b2xpbmdvLmNvb
 bindsym Control+Mod1+e exec sleep 0.3 && wtype $(printf %s YXJ0Y2hhaWRhcnVuQGdtYWlsLmNvbQ== | base64 -d)
 
 # Push to talk with vocalinux via D-Bus. Its own F1 listener needs the `input`
-# group on Wayland, which would let every app read all keystrokes
-bindsym --no-repeat F1 exec vocalinux --start
-bindsym --release F1 exec vocalinux --stop
+# group on Wayland, which would let every app read all keystrokes. Call D-Bus
+# directly with `busctl` instead of `vocalinux --start/--stop` to skip Python's
+# ~100 ms startup delay before recording begins
+bindsym --no-repeat F1 exec busctl --user call com.vocalinux.Vocalinux /com/vocalinux/Vocalinux com.vocalinux.Vocalinux Start
+bindsym --release F1 exec busctl --user call com.vocalinux.Vocalinux /com/vocalinux/Vocalinux com.vocalinux.Vocalinux Stop
 
 # Dismiss notification, show the previous one again, or pick an action or URL
 bindsym $mod+grave exec dunstctl close
