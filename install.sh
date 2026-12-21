@@ -263,7 +263,6 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   # List packages for all machines
   pkgs=(
     base-devel
-    cronie
     curl
     # direnv
     fzf
@@ -393,7 +392,6 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
       run "Enabling ${svc}" $([[ ${scope} == --system ]] && echo sudo) systemctl "${scope}" enable --now "${svc}"
     fi
   done << 'EOF'
---system cronie.service
 --system docker.service
 --system sshd.service
 --system tailscaled.service
