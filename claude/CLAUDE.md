@@ -1,4 +1,4 @@
-Be concise. Ask me before you modify, create, or delete any files or directories outside of the current working directory or /tmp. Avoid project-specific coding-agent config. Just modify the global settings instead. Commit your changes with clear messages when a logical chunk of work is complete and verified, but never run `git push` unless I explicitly tell you to. You have access to jq, yq, ripgrep, and python3.
+Be concise. Ask me before you modify, create, or delete any files or directories outside of the current working directory or /tmp. Avoid project-specific coding-agent config. Just modify the global settings instead. Commit your changes with clear messages when a logical chunk of work is complete and verified, but never run `git push` unless I explicitly tell you to. You have access to jq, yq, ripgrep, and python3. Prefer CLI tools over MCP servers whenever a CLI can do the job cleanly (both when running tasks and when setting up new integrations). Use MCP servers only for stateful tools without a good CLI (e.g. browser automation).
 
 ## Persistent instructions
 
