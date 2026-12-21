@@ -295,11 +295,11 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
     zsh-syntax-highlighting
   )
   # Arch Linux ARM lacks these. Its mirrorlist uses a GeoIP redirector instead
-  # of reflector, and antigravity-cli, claude-code, and rtk-bin have no `armv7h`
-  # build. Get RTK from the AUR instead of its installer so that `pu` holds back
-  # its updates for 3 days like other AUR packages
+  # of reflector, and antigravity-cli and rtk-bin have no `armv7h` build. Get
+  # RTK from the AUR instead of its installer so that `pu` holds back its
+  # updates for 3 days like other AUR packages
   if [[ "$(uname -m)" == x86_64 ]]; then
-    pkgs+=(antigravity-cli claude-code reflector rtk-bin)
+    pkgs+=(antigravity-cli reflector rtk-bin)
   fi
   # Set up Hermes only on the machine that runs its gateway. Detect it by
   # hermes-agent itself, and set `HERMES=1` to set up a new machine. Get Hermes
