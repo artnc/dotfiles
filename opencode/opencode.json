@@ -42,5 +42,6 @@
       "resource": "*.env.example"
     }
   ],
+  "share": "disabled",
   "update": "disable"
 }

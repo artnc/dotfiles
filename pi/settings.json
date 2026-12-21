@@ -1,7 +1,6 @@
 {
   "defaultProjectTrust": "always",
   "defaultThinkingLevel": "xhigh",
-  "enableInstallTelemetry": false,
   "followUpMode": "all",
   "fullscreenExitOutput": "resume-hint",
   "fullscreenScrollbar": "hidden",
