@@ -394,6 +394,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
   done << 'EOF'
 --system docker.service
 --system sshd.service
+--system systemd-resolved.service
 --system tailscaled.service
 --system upower.service
 --user git-fetch.timer
