@@ -1,0 +1,151 @@
+filetype: typst
+
+detect:
+  filename: "\\.typ$"
+
+rules:
+  # Bullet and numbered list markers
+  - symbol.operator: "^[[:space:]]*[-+] "
+  - symbol.operator: "^[[:space:]]*[0-9]+\\. "
+
+  # Shorthand punctuation (`---`, `--`, `...`, `~`, `-?`)
+  - symbol: "(---?|\\.\\.\\.|~|-\\?)"
+
+  # Numbers with optional scientific notation and Typst units
+  - constant.number: "\\b(0x[0-9a-fA-F]+|0b[01]+|0o[0-7]+)\\b"
+  - constant.number: "\\b[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?((pt|mm|cm|in|em|fr|deg|rad)\\b|%|\\b)"
+
+  # Code constants in value contexts or indented blocks so that prose words like
+  # "none" and "true" aren't highlighted
+  - constant.bool: "([=!(,]|:[[:space:]])[[:space:]]*(true|false)\\b"
+  - constant: "([=!(,]|:[[:space:]])[[:space:]]*(none|auto)\\b"
+  - constant.bool: "^([[:space:]]{2,}|\\t)(true|false)\\b"
+  - constant: "^([[:space:]]{2,}|\\t)(none|auto)\\b"
+
+  # Restore delimiters consumed by the context patterns above
+  - default: ","
+
+  # Strong (`*bold*`) and emphasis (`_italic_`). Require non-space and non-escape
+  # inside delimiters so that `2 * 3 * 4`, `snake_case`, and `\*escaped\*` don't match
+  - type: "\\*[^[:space:]\\*\\\\]([^\\*]*[^[:space:]\\*\\\\])?\\*"
+  - identifier.class: "\\b_[^[:space:]_\\\\]([^_]*[^[:space:]_\\\\])?_\\b"
+
+  # Autolinks (after shorthand punctuation so that `--` and `~` in URLs stay intact)
+  - underlined: "https?://[^[:space:]\\)\\]>\"',;]*[^[:space:]\\)\\]>\"',;.]"
+
+  # Code keywords in show-set (`: set`), chained `else`, or indented `{ ... }` blocks
+  # so that English prose keywords stay unhighlighted
+  - preproc: "^([[:space:]]{2,}|\\t)(import|include)\\b"
+  - statement: "^([[:space:]]{2,}|\\t)(let|set|show|if|else|for|while|return|break|continue|context)\\b"
+  - statement: ":[[:space:]]+set\\b"
+  - statement: "[\\]\\}][[:space:]]+else([[:space:]]+if)?\\b"
+
+  # Restore `:` consumed by `): set`
+  - default: "\\):"
+
+  # Named arguments and dictionary keys (lowercase `key: ` with trailing space so that
+  # prose sentences ending in `:` and capitalized `Note:` aren't matched)
+  - identifier: "\\b[a-z_][a-z0-9_-]*: "
+
+  # Hash-prefixed identifiers and function calls (`#var`, `#func(...)`, `#func[...]`)
+  - identifier: "#[a-zA-Z_][a-zA-Z0-9_-]*"
+  - identifier.class: "#?[a-zA-Z_][a-zA-Z0-9_-]*\\("
+  - identifier.class: "#[a-zA-Z_][a-zA-Z0-9_-]*\\["
+
+  # Hash-prefixed code blocks/expressions (`#{`, `#(`, `#[`)
+  - statement: "#[\\(\\{\\[]"
+
+  # Hash-prefixed keywords and constants (after generic `#ident` so that they win)
+  - preproc: "#(import|include)\\b"
+  - statement: "#(let|set|show|if|else|for|while|return|break|continue|context)\\b"
+  - constant.bool: "#(true|false)\\b"
+  - constant: "#(none|auto)\\b"
+
+  # Multi-character code operators and spaced `=` (kept off column 0 headings)
+  - symbol.operator: "(==|!=|<=|>=|=>|\\+=|-=|\\*=|/=|[[:space:]]=[[:space:]])"
+
+  # Brackets (also restores delimiters consumed by function calls and `#[`/`#{`/`#(`)
+  - symbol.brackets: "[\\[\\]\\{\\}\\(\\)]"
+
+  # Term list markers (`/ Term:`) after `key: ` so that lowercase terms stay uniform
+  - identifier.class: "^[[:space:]]*/ [^:]+:"
+
+  # Headings (`=`, `==`, ...)
+  - type: "^[[:space:]]*=+([[:space:]].*)?$"
+
+  # Labels (`<label>`) and references (`@ref`). `\B@` skips email addresses
+  - identifier.var: "<[a-zA-Z_][a-zA-Z0-9_.:-]*>"
+  - identifier.var: "\\B@[a-zA-Z_][a-zA-Z0-9_.:-]*"
+
+  # Reset escaped `#`, `@`, and `<` tokens before highlighting the escape itself
+  - default: "\\\\#[a-zA-Z_][a-zA-Z0-9_-]*"
+  - default: "\\\\@[a-zA-Z_][a-zA-Z0-9_.:-]*"
+  - default: "\\\\<[a-zA-Z_][a-zA-Z0-9_.:-]*>"
+
+  # Backslash escapes, Unicode escapes (`\u{...}`), and trailing line breaks (`\`)
+  - constant.specialChar: "\\\\u\\{[0-9a-fA-F]+\\}"
+  - constant.specialChar: "\\\\([^[:space:]]|$)"
+
+  # Line and block comments (skip `https?://` and `\/` so that autolinks and escaped
+  # slashes don't start comments)
+  - comment:
+      start: "//"
+      end: "$"
+      skip: "(https?://|\\\\/)"
+      rules:
+        - todo: "\\b(TODO|FIXME|NOTE|XXX)\\b:?"
+
+  - comment:
+      start: "/\\*"
+      end: "\\*/"
+      skip: "\\\\/"
+      rules:
+        - todo: "\\b(TODO|FIXME|NOTE|XXX)\\b:?"
+
+  # Raw text blocks (longer fences first so that ties at the same index pick the
+  # longer one)
+  - special:
+      start: "````+"
+      end: "````+"
+      rules: []
+
+  - special:
+      start: "```[a-zA-Z0-9_+#.-]*"
+      end: "```"
+      rules: []
+
+  - special:
+      start: "`"
+      end: "`"
+      rules: []
+
+  # Double-quoted strings
+  - constant.string:
+      start: '"'
+      end: '"'
+      skip: "\\\\."
+      rules:
+        - constant.specialChar: "\\\\([\\\\\"nrt]|u\\{[0-9a-fA-F]+\\})"
+
+  # Math mode (`$...$` inline and multiline display math). Micro's highlight engine
+  # breaks on nested regions, so keep inner rules strictly pattern-based
+  - constant.specialChar:
+      start: "\\$"
+      end: "\\$"
+      skip: "\\\\."
+      rules:
+        - identifier.class: "\\b[a-zA-Z][a-zA-Z0-9]*\\("
+        - identifier: "#[a-zA-Z_][a-zA-Z0-9_-]*"
+        - identifier.class: "#[a-zA-Z_][a-zA-Z0-9_-]*[\\(\\[]"
+        - statement: "#[\\(\\{\\[]"
+        - statement: "#(let|set|show|if|else|for|while|return|break|continue|context)\\b"
+        - constant.bool: "#(true|false)\\b"
+        - constant: "#(none|auto)\\b"
+        # Match `_0` too since `_` is a word char in RE2. `symbol.operator` restores `_`
+        - constant.number: "(^|_|\\b)[0-9]+(\\.[0-9]+)?\\b"
+        - symbol.operator: "[=+\\-*/^_&|<>!;:,~]"
+        - symbol.brackets: "[\\[\\]\\{\\}\\(\\)]"
+        - constant.string: "\"([^\"\\\\]|\\\\.)*\""
+        - special: "\\\\[^[:space:]\\\\]"
+        - symbol.operator: "\\\\\\\\"
+        - comment: "//.*$"

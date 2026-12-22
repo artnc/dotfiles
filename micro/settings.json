@@ -16,6 +16,9 @@
   "ft:typescript": {
     "colorcolumn": 80
   },
+  "ft:typst": {
+    "comment.type": "// %s"
+  },
   "hltaberrors": true,
   "hltrailingws": true,
   "ignorecase": false,
