@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Reroll the Mullvad exit node in the current city (or Tailscale's suggested
+# city when no Mullvad exit node is active), preferring a different hosting
+# provider since sites like Reddit often block a whole datacenter range
+
+set -euo pipefail
+
+# Report an error to stderr and a notification, then exit
+fail() {
+  echo "${1}" >&2
+  notify-send -u critical -h string:x-dunst-stack-tag:vpn 'Mullvad exit node failed' "${1}"
+  exit 1
+}
+
+# Read Tailscale status and find the active or suggested Mullvad exit node
+status_json="$(tailscale status --json 2>&1)" || fail "${status_json:-tailscale status failed}"
+IFS=$'\t' read -r cur_id cur_host <<< "$(jq -r '.ExitNodeStatus.ID as $id | (.Peer // {})[] | select(.ID == $id and (.DNSName | endswith(".mullvad.ts.net."))) | "\(.ID)\t\(.HostName)"' <<< "${status_json}")"
+suggested=''
+if [[ -z ${cur_id} ]]; then
+  suggest_out="$(tailscale exit-node suggest 2>&1)" || fail "${suggest_out:-tailscale exit-node suggest failed}"
+  suggested="$(awk '/^Suggested exit node:/ {print $4}' <<< "${suggest_out}")"
+fi
+
+# Pick a random online Mullvad candidate. When rerolling off an active node,
+# prefer another provider's hundreds prefix (e.g. `5xx` vs `8xx`) in the same
+# city, then any other node in the same city, then the same country
+choice="$(jq -r --arg cur "${cur_id}" --arg suggested "${suggested}" --argjson r "${RANDOM}" '
+  ((.Peer // {})[] | select((.DNSName | endswith(".mullvad.ts.net.")) and (if $suggested == "" then .ID == $cur else .DNSName == $suggested end))) as $ref |
+  [(.Peer // {})[] | select(.ExitNodeOption and .Online and (.DNSName | endswith(".mullvad.ts.net.")) and .ID != $cur)] as $nodes |
+  [
+    if $suggested == "" then
+      ($nodes | map(select(.Location.CityCode == $ref.Location.CityCode and (.HostName | sub("[0-9]{2}$"; "")) != ($ref.HostName | sub("[0-9]{2}$"; ""))))),
+      ($nodes | map(select(.Location.CityCode == $ref.Location.CityCode))),
+      ($nodes | map(select(.Location.CountryCode == $ref.Location.CountryCode)))
+    else
+      ($nodes | map(select(.Location.CityCode == $ref.Location.CityCode)))
+    end
+  ] | (first(.[] | select(length > 0)) // []) |
+  if length == 0 then empty else .[$r % length] end |
+  "\(.DNSName)\t\(.HostName)\t\(.Location.City)"
+' <<< "${status_json}")"
+if [[ -z ${choice} ]]; then
+  fail 'No Mullvad exit node found'
+fi
+IFS=$'\t' read -r next next_host city <<< "${choice}"
+
+# Switch exit node and notify
+summary="${cur_host:+${cur_host} → }${next_host} (${city})"
+echo "Switching exit node: ${summary}..."
+set_out="$(tailscale set --exit-node="${next}" 2>&1)" || fail "${set_out:-tailscale set failed}"
+notify-send -h string:x-dunst-stack-tag:vpn 'Mullvad exit node' "${summary}"
