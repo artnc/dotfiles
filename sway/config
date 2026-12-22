@@ -167,8 +167,8 @@ bindsym $mod+p mode "resize"
 bindsym $mod+l exec loginctl lock-session
 
 # Take screenshot of a clicked window or output, or a dragged area. Save it to
-# `XDG_PICTURES_DIR` (else `~`) and copy it to the clipboard
-bindsym Print exec grimshot --notify savecopy anything
+# `/tmp` (matching macOS) and copy it to the clipboard
+bindsym Print exec grimshot --notify savecopy anything /tmp/screenshot-$(date +%Y-%m-%d-%H%M%S).png
 
 # Pick a clipboard history entry to copy again. Show only the preview column,
 # though fuzzel still prints the whole line since `cliphist decode` needs the ID
