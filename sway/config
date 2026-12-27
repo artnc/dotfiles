@@ -225,8 +225,8 @@ include /etc/sway/config.d/*
 exec swaybg -m stretch -i ~/Pictures/Wallpapers/smoke/01.png
 
 # Lock after 9 minutes idle (1 hour on nucbox), before sleep, and on
-# `loginctl lock-session`. Turn off screens 1 minute after the idle lock
-exec t=$(test "$(uname -n)" = nucbox && echo 3600 || echo 540) && exec swayidle -w timeout "$t" swaylock timeout "$((t + 60))" 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' before-sleep swaylock lock swaylock
+# `loginctl lock-session`. `sway/lock` turns off screens once idle while locked
+exec swayidle -w timeout $(test "$(uname -n)" = nucbox && echo 3600 || echo 540) ~/.config/sway/lock before-sleep ~/.config/sway/lock after-resume 'swaymsg "output * power on"' lock ~/.config/sway/lock
 
 # Record clipboard history. cliphist skips entries that apps (e.g. KeePassXC)
 # mark as sensitive via `x-kde-passwordManagerHint`
