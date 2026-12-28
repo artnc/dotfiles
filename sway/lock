@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Lock the screen and turn off monitors after idle while locked (10 minutes on
-# nucbox, 1 minute elsewhere)
+# Lock the screen and turn off monitors after 1 minute idle while locked
 
 set -euo pipefail
 
@@ -16,7 +15,7 @@ swaylock
 # Watch idle time only while locked, then kill the watcher (which runs its
 # resume command if monitors are off) once `swaylock` exits
 (
-  swayidle timeout "$([[ "$(uname -n)" == 'nucbox' ]] && echo 600 || echo 60)" 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' &
+  swayidle timeout 60 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' &
   pidwait -u "${UID}" -x swaylock || true
   kill "${!}" 2> /dev/null || true
 ) < /dev/null > /dev/null 2>&1 &
