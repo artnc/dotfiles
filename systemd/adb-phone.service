@@ -1,0 +1,15 @@
+[Unit]
+# Skip hosts that don't have the Android SDK or android-tools installed
+ConditionPathExists=|/usr/bin/adb
+ConditionPathExists=|%h/Android/Sdk/platform-tools/adb
+Description=Auto-connect paired Android phone over LAN mDNS and Tailscale
+
+[Service]
+# Prevent adb's built-in mDNS from opening a duplicate transport alongside :5555
+Environment=ADB_MDNS_AUTO_CONNECT=0
+ExecStart=%h/.local/bin/adb-phone watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -2,9 +2,14 @@
 # `z` add since init commands such as the one below prepend to PATH each time
 typeset -U path
 
-# Doing this here instead of in .zshrc so that Claude Code can run node etc
+# Doing this here instead of in .zshrc so that coding agents can run node,
+# adb-phone, and adb in non-interactive shells
+export PATH="${HOME}/.local/bin:${PATH}"
 if [[ -d "${HOME}/.local/share/mise/shims" ]]; then
   export PATH="${HOME}/.local/share/mise/shims:${PATH}"
+fi
+if [[ -d "${HOME}/Android/Sdk/platform-tools" ]]; then
+  export PATH="${PATH}:${HOME}/Android/Sdk/platform-tools"
 fi
 
 # Unity CLI (installed by Unity's install script into ~/.unity/bin) for non-interactive shells
@@ -15,9 +20,10 @@ export PATH="${HOME}/.unity/bin:${PATH}"
 # (60000-60010). Set here because mosh starts the server via non-interactive `zsh -c`
 export MOSH_SERVER_NETWORK_TMOUT=604800
 
-# Discover wirelessly paired Android devices over mDNS across all shells and
-# coding agents
-export ADB_MDNS_AUTO_CONNECT=1
+# Disable adb's built-in mDNS auto-connect since `adb-phone` handles discovery
+# (working around Tailscale exit-node routing) and keeps a single `:5555`
+# transport so that plain `adb` and Gradle don't fail with duplicate devices
+export ADB_MDNS_AUTO_CONNECT=0
 
 # Point Playwright MCP at Arch's system Chromium instead of downloading its own
 if [[ -x /usr/bin/chromium ]]; then

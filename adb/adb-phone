@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""Connect to and pair with Android devices over LAN mDNS and Tailscale"""
+
+import argparse
+import asyncio
+import json
+import os
+import platform
+import re
+import select
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ADB_TCPIP_PORT = 5555
+MDNS_ADDR = "224.0.0.251"
+MDNS_PORT = 5353
+MDNS_CONNECT_SERVICE = "_adb-tls-connect._tcp.local"
+MDNS_PAIRING_SERVICE = "_adb-tls-pairing._tcp.local"
+
+
+def log(*args):
+    """Write status messages to stderr so that stdout stays reserved for the transport"""
+    print(*args, file=sys.stderr, flush=True)
+
+
+def find_bin(name, fallbacks):
+    """Locate a binary on PATH or in known SDK/app paths"""
+    if path := shutil.which(name):
+        return path
+    for candidate in fallbacks:
+        if os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+ADB = find_bin(
+    "adb",
+    [
+        str(Path.home() / "Android/Sdk/platform-tools/adb"),
+        str(Path.home() / "Library/Android/sdk/platform-tools/adb"),
+    ],
+)
+TAILSCALE = find_bin("tailscale", ["/Applications/Tailscale.app/Contents/MacOS/Tailscale"])
+
+
+def run_adb(*args, timeout=10):
+    """Run an adb command with Openscreen auto-connect disabled"""
+    return subprocess.run(
+        [ADB, *args],
+        capture_output=True,
+        env={**os.environ, "ADB_MDNS_AUTO_CONNECT": "0"},
+        stdin=subprocess.DEVNULL,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def get_lan_ip():
+    """Find this host's non-Tailscale LAN IPv4 address from the main routing table"""
+    if platform.system() == "Darwin":
+        res = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True)
+        if m := re.search(r"interface:\s*(\S+)", res.stdout):
+            return subprocess.run(["ipconfig", "getifaddr", m.group(1)], capture_output=True, text=True).stdout.strip() or None
+        return None
+
+    # Read the main routing table since `ip route get` picks Tailscale's exit node (table 52)
+    res = subprocess.run(["ip", "-4", "route", "show", "default"], capture_output=True, text=True)
+    for line in res.stdout.splitlines():
+        dev = re.search(r"\bdev\s+(\S+)", line)
+        src = re.search(r"\bsrc\s+(\d+\.\d+\.\d+\.\d+)", line)
+        if dev and src and not dev.group(1).startswith("tailscale"):
+            return src.group(1)
+    return None
+
+
+def get_tailscale_android_ips():
+    """Return online Android peer IPv4 addresses from Tailscale"""
+    if not TAILSCALE:
+        return []
+    res = subprocess.run([TAILSCALE, "status", "--json"], capture_output=True, text=True)
+    if res.returncode != 0:
+        return []
+    ips = []
+    for peer in (json.loads(res.stdout).get("Peer") or {}).values():
+        if peer.get("OS") == "android" and peer.get("Online"):
+            for ip in peer.get("TailscaleIPs") or []:
+                if "." in ip:
+                    ips.append(ip)
+                    break
+    return ips
+
+
+def decode_dns_name(data, offset):
+    """Decode a DNS wire name with compression pointers and return `(name, next_offset)`"""
+    labels, jumped, next_offset, seen = [], False, offset, set()
+    while offset < len(data) and offset not in seen:
+        seen.add(offset)
+        length = data[offset]
+        if length == 0:
+            if not jumped:
+                next_offset = offset + 1
+            break
+        if (length & 0xC0) == 0xC0:
+            if offset + 1 >= len(data):
+                break
+            if not jumped:
+                next_offset = offset + 2
+            offset = ((length & 0x3F) << 8) | data[offset + 1]
+            jumped = True
+            continue
+        offset += 1
+        labels.append(data[offset : offset + length].decode("utf-8", errors="replace"))
+        offset += length
+    return ".".join(labels), next_offset
+
+
+def parse_mdns_packet(data, sender_ip):
+    """Extract `(service_type, ip, port)` tuples from an mDNS packet"""
+    if len(data) < 12:
+        return []
+    qdcount, ancount, nscount, arcount = struct.unpack(">HHHH", data[4:12])
+    offset = 12
+
+    # Skip question section
+    for _ in range(qdcount):
+        _, offset = decode_dns_name(data, offset)
+        offset += 4
+
+    # Collect PTR, SRV, and A records across answer/authority/additional sections
+    ptrs, srvs, addrs = {}, {}, {}
+    for _ in range(ancount + nscount + arcount):
+        if offset >= len(data):
+            break
+        name, offset = decode_dns_name(data, offset)
+        if offset + 10 > len(data):
+            break
+        rtype, _, _, rdlength = struct.unpack(">HHIH", data[offset : offset + 10])
+        offset += 10
+        rdata_end = offset + rdlength
+        if rdata_end > len(data):
+            break
+        if rtype == 12:  # PTR
+            target, _ = decode_dns_name(data, offset)
+            ptrs.setdefault(name.lower(), set()).add(target.lower())
+        elif rtype == 33 and rdlength >= 6:  # SRV
+            _, _, port = struct.unpack(">HHH", data[offset : offset + 6])
+            target, _ = decode_dns_name(data, offset + 6)
+            srvs[name.lower()] = (target.lower(), port)
+        elif rtype == 1 and rdlength == 4:  # A
+            addrs[name.lower()] = socket.inet_ntoa(data[offset : offset + 4])
+        offset = rdata_end
+
+    # Correlate PTR -> SRV -> A (falling back to sender_ip if A wasn't included)
+    results = []
+    for svc_type, instances in ptrs.items():
+        for inst in instances:
+            if srv := srvs.get(inst):
+                results.append((svc_type, addrs.get(srv[0], sender_ip), srv[1]))
+    # Also surface unsolicited SRV announcements that omit a PTR record
+    if not results:
+        for inst, (host, port) in srvs.items():
+            for svc_type in (MDNS_CONNECT_SERVICE, MDNS_PAIRING_SERVICE):
+                if inst.endswith("." + svc_type):
+                    results.append((svc_type, addrs.get(host, sender_ip), port))
+    return results
+
+
+def send_mdns_query(sock, service, lan_ip):
+    """Send an mDNS PTR query explicitly via `lan_ip` to bypass Tailscale exit-node routing"""
+    sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(lan_ip))
+    qname = b"".join(bytes([len(p)]) + p.encode() for p in service.rstrip(".").split(".")) + b"\x00"
+    # Set the QU bit (0x8001) so that devices reply directly to our ephemeral port too
+    sock.sendto(struct.pack(">HHHHHH", 0, 0, 1, 0, 0, 0) + qname + struct.pack(">HH", 12, 0x8001), (MDNS_ADDR, MDNS_PORT))
+
+
+def mdns_discover(service, lan_ip, timeout=0.6, stop_on_first=False):
+    """Query `service` over LAN mDNS and return unique `ip:port` strings"""
+    if not lan_ip:
+        return []
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        send_mdns_query(sock, service, lan_ip)
+        deadline = time.monotonic() + timeout
+        next_query = time.monotonic() + 1.0
+        found = {}
+        while (remaining := deadline - time.monotonic()) > 0:
+            if time.monotonic() >= next_query:
+                send_mdns_query(sock, service, lan_ip)
+                next_query = time.monotonic() + 1.0
+            sock.settimeout(min(remaining, 0.5))
+            try:
+                data, addr = sock.recvfrom(4096)
+            except socket.timeout:
+                continue
+            for svc_type, ip, port in parse_mdns_packet(data, addr[0]):
+                if svc_type != service:
+                    continue
+                found[f"{ip}:{port}"] = None
+                if stop_on_first:
+                    return list(found)
+        return list(found)
+    except OSError:
+        return []
+    finally:
+        sock.close()
+
+
+def pick_device(device_type):
+    """Return the transport for the single connected device of `device_type`, or None"""
+    serials = []
+    for line in run_adb("devices").stdout.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        # Drop stale offline wireless transports while scanning `adb devices`
+        if parts[1] == "offline" and ":" in parts[0]:
+            run_adb("disconnect", parts[0], timeout=3)
+        elif parts[1] == "device":
+            serials.append(parts[0])
+    if not serials:
+        return None
+
+    def classify(serial):
+        try:
+            r = run_adb("-s", serial, "shell", "echo $(getprop ro.serialno) $(getprop ro.build.characteristics)", timeout=4)
+        except subprocess.TimeoutExpired:
+            return None
+        parts = r.stdout.strip().split()
+        if not parts:
+            return None
+        is_watch = "watch" in (parts[1] if len(parts) > 1 else "")
+        return (serial, parts[0]) if (device_type == "watch") == is_watch else None
+
+    # Query device properties in parallel since each adb shell call adds network RTT
+    with ThreadPoolExecutor(max_workers=len(serials)) as pool:
+        matches = [m for m in pool.map(classify, serials) if m]
+    if not matches:
+        return None
+
+    by_hw = {}
+    for transport, hw in matches:
+        by_hw.setdefault(hw, []).append(transport)
+    if len(by_hw) > 1:
+        log(f"Found {len(by_hw)} connected {device_type} devices - refusing to guess")
+        sys.exit(1)
+
+    transports = next(iter(by_hw.values()))
+    # Prefer the stable `:5555` transport and drop duplicate wireless transports
+    # for the same phone so that plain `adb` and Gradle work without `-s`
+    for t in transports:
+        if t.endswith(f":{ADB_TCPIP_PORT}"):
+            for extra in transports:
+                if extra != t and (":" in extra or "._tcp" in extra):
+                    run_adb("disconnect", extra, timeout=3)
+            return t
+    return transports[0]
+
+
+def try_connect_targets(targets):
+    """Connect to candidate `ip:port` targets in parallel and disconnect ones that fail"""
+    if not targets:
+        return
+
+    def connect_one(target):
+        try:
+            run_adb("connect", target, timeout=4)
+            state = run_adb("-s", target, "get-state", timeout=3).stdout.strip()
+        except subprocess.TimeoutExpired:
+            state = ""
+        if state not in ("device", "unauthorized"):
+            run_adb("disconnect", target, timeout=3)
+
+    with ThreadPoolExecutor(max_workers=min(len(targets), 16)) as pool:
+        list(pool.map(connect_one, targets))
+
+
+def tcp_open(host, port, timeout=0.5):
+    """Return True if a TCP connection to `(host, port)` succeeds"""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def arm_tcpip(transport, ts_ips):
+    """Enable `adb tcpip 5555` so that the phone stays reachable over Tailscale and cellular"""
+    if not ts_ips or transport.endswith(f":{ADB_TCPIP_PORT}"):
+        return transport
+    # Skip restarting adbd if port 5555 is already open on a Tailscale peer
+    for ip in ts_ips:
+        if tcp_open(ip, ADB_TCPIP_PORT, timeout=0.5):
+            try_connect_targets([f"{ip}:{ADB_TCPIP_PORT}"])
+            return pick_device("phone") or transport
+
+    log(f"Enabling persistent ADB on port {ADB_TCPIP_PORT} for Tailscale/cellular...")
+    try:
+        res = run_adb("-s", transport, "tcpip", str(ADB_TCPIP_PORT), timeout=8)
+    except subprocess.TimeoutExpired:
+        return transport
+    if res.returncode != 0:
+        return transport
+
+    # Wait briefly for adbd to restart and accept connections on port 5555
+    time.sleep(1.5)
+    targets = [f"{ip}:{ADB_TCPIP_PORT}" for ip in ts_ips]
+    for target in targets:
+        try:
+            run_adb("connect", target, timeout=4)
+        except subprocess.TimeoutExpired:
+            continue
+
+    # Deduplicate onto `:5555` once authorized, or prompt on first-ever RSA auth
+    devices_out = run_adb("devices").stdout
+    for target in targets:
+        if re.search(rf"^{re.escape(target)}\s+device\b", devices_out, re.M):
+            if ":" in transport or "._tcp" in transport:
+                run_adb("disconnect", transport, timeout=3)
+            return target
+        if re.search(rf"^{re.escape(target)}\s+unauthorized\b", devices_out, re.M):
+            log('Tap "Always allow from this computer" on your phone so that port 5555 works over cellular')
+            break
+    return pick_device("phone") or transport
+
+
+async def scan_ports(hosts, start=30000, end=61000, concurrency=800, timeout=0.25):
+    """Scan TCP ports on `hosts` concurrently and return open `host:port` strings"""
+    sem = asyncio.Semaphore(concurrency)
+    found = []
+
+    async def probe(host, port):
+        async with sem:
+            try:
+                _, w = await asyncio.wait_for(asyncio.open_connection(host, port), timeout=timeout)
+                found.append(f"{host}:{port}")
+                w.close()
+                await w.wait_closed()
+            except Exception:
+                pass
+
+    await asyncio.gather(*(probe(h, p) for h in hosts for p in range(start, end)))
+    return found
+
+
+def connect_device(device_type="phone", allow_scan=True, quiet=False):
+    """Ensure a device of `device_type` is connected and return its adb transport"""
+    ts_ips = get_tailscale_android_ips() if device_type == "phone" else []
+
+    def finish(transport):
+        return arm_tcpip(transport, ts_ips) if device_type == "phone" else transport
+
+    def try_candidates(targets):
+        if not targets:
+            return None
+        try_connect_targets(targets)
+        return finish(t) if (t := pick_device(device_type)) else None
+
+    # Reuse an existing online transport
+    if transport := pick_device(device_type):
+        return finish(transport)
+
+    # Try static Tailscale port 5555 first (works on home Wi-Fi, away Wi-Fi, and cellular)
+    if targets := [f"{ip}:{ADB_TCPIP_PORT}" for ip in ts_ips if tcp_open(ip, ADB_TCPIP_PORT, timeout=0.6)]:
+        if not quiet:
+            log(f"Connecting to {targets[0]}...")
+        if transport := try_candidates(targets):
+            return transport
+
+    # Discover wireless debugging via interface-bound LAN mDNS (bypasses Tailscale exit node)
+    if targets := mdns_discover(MDNS_CONNECT_SERVICE, get_lan_ip(), timeout=0.6):
+        if not quiet:
+            log(f"Found {len(targets)} wireless ADB service(s) via LAN mDNS. Connecting...")
+        if transport := try_candidates(targets):
+            return transport
+
+    # Fall back to scanning Tailscale Android peers (handles sleeping mDNS on LAN
+    # and away Wi-Fi after a phone reboot)
+    if allow_scan and ts_ips:
+        if not quiet:
+            log(f"Scanning Tailscale peer(s) {', '.join(ts_ips)} for wireless ADB...")
+        return try_candidates(asyncio.run(scan_ports(ts_ips)))
+
+    return None
+
+
+def pair_and_connect(device_type="phone"):
+    """Pair with a 6-digit code using auto-discovered LAN mDNS, then connect"""
+    lan_ip = get_lan_ip()
+    discovered = []
+    done = threading.Event()
+
+    def watch_mdns():
+        if found := mdns_discover(MDNS_PAIRING_SERVICE, lan_ip, timeout=90.0, stop_on_first=True):
+            discovered.extend(found)
+            log(f"\nFound pairing service at {found[0]}")
+        done.set()
+
+    # Discover the pairing port in the background while the user opens the modal
+    threading.Thread(target=watch_mdns, daemon=True).start()
+
+    log('On the device: Developer options > Wireless debugging > "Pair device with pairing code"')
+    log('Tip: turn on "Disable adb authorization timeout" in Developer options so that you never have to re-pair')
+    try:
+        sys.stderr.write("Pairing code (6 digits, or `<port> <code>` / `<ip:port> <code>` if away): ")
+        sys.stderr.flush()
+        entry = input().strip().split()
+    except (EOFError, KeyboardInterrupt):
+        return None
+
+    target = None
+    if len(entry) == 2:
+        target, code = entry
+        if ":" not in target and (ts_ips := get_tailscale_android_ips()):
+            target = f"{ts_ips[0]}:{target}"
+    elif len(entry) == 1:
+        code = entry[0]
+    else:
+        log("Expected a 6-digit code (or `<port> <code>` / `<ip:port> <code>`)")
+        return None
+
+    # Wait briefly for mDNS if the user entered the code before the discovery packet landed
+    if not target:
+        if not discovered:
+            log("Waiting for pairing service over LAN mDNS...")
+            done.wait(timeout=10.0)
+        if not discovered:
+            log("Didn't see a pairing service on LAN mDNS. Re-run and enter `<ip:port> <code>`")
+            return None
+        target = discovered[0]
+
+    log(f"Pairing with {target}...")
+    if subprocess.run([ADB, "pair", target, code], stdout=sys.stderr, stderr=sys.stderr).returncode != 0:
+        return None
+
+    # Wait briefly for Wireless debugging to advertise its connect port after pairing
+    for _ in range(10):
+        if transport := connect_device(device_type, allow_scan=False):
+            return transport
+        time.sleep(0.5)
+    log("Paired, but device didn't come online yet. Try running `adb-phone` again")
+    return None
+
+
+def taildrop_file(path):
+    """Send a file (e.g. an APK) to the online Android Tailscale peer via Taildrop"""
+    if not TAILSCALE or not (ts_ips := get_tailscale_android_ips()):
+        return False
+    log(f"Sending {path} to {ts_ips[0]} via Taildrop...")
+    return subprocess.run([TAILSCALE, "file", "cp", path, f"{ts_ips[0]}:"], stdout=sys.stderr, stderr=sys.stderr).returncode == 0
+
+
+def watch_loop():
+    """Keep the phone connected automatically via passive LAN mDNS and periodic `:5555` checks"""
+    log("Watching for Android devices over LAN mDNS and Tailscale...")
+    sock, bound_ip = None, None
+    try:
+        while True:
+            lan_ip = get_lan_ip()
+            if lan_ip != bound_ip:
+                if sock:
+                    sock.close()
+                    sock = None
+                bound_ip = lan_ip
+                if lan_ip:
+                    try:
+                        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+                        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                        if hasattr(socket, "SO_REUSEPORT"):
+                            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+                        sock.bind(("", MDNS_PORT))
+                        sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(MDNS_ADDR) + socket.inet_aton(lan_ip))
+                        sock.setblocking(False)
+                    except OSError as e:
+                        log(f"Couldn't bind mDNS listener on {lan_ip}: {e}")
+                        if sock:
+                            sock.close()
+                            sock = None
+
+            # Try connecting right away if no phone is currently online
+            if not pick_device("phone"):
+                if transport := connect_device("phone", allow_scan=False, quiet=True):
+                    log(f"Connected to {transport}")
+
+            # Sleep until an unsolicited mDNS packet arrives or 60s elapses
+            if not sock:
+                time.sleep(60)
+                continue
+            readable, _, _ = select.select([sock], [], [], 60.0)
+            if not readable:
+                continue
+
+            # Drain queued packets and connect immediately if an ADB connect service appears
+            targets = []
+            while True:
+                try:
+                    data, addr = sock.recvfrom(4096)
+                except BlockingIOError:
+                    break
+                for svc_type, ip, port in parse_mdns_packet(data, addr[0]):
+                    if svc_type == MDNS_CONNECT_SERVICE:
+                        targets.append(f"{ip}:{port}")
+            if targets and not pick_device("phone"):
+                try_connect_targets(list(dict.fromkeys(targets)))
+                if transport := pick_device("phone"):
+                    log(f"Auto-connected to {arm_tcpip(transport, get_tailscale_android_ips())}")
+    finally:
+        if sock:
+            sock.close()
+
+
+def main():
+    if not ADB:
+        log("adb isn't installed")
+        sys.exit(1)
+
+    parser = argparse.ArgumentParser(description="Connect to and pair with Android devices over LAN mDNS and Tailscale")
+    sub = parser.add_subparsers(dest="cmd")
+
+    p_connect = sub.add_parser("connect", help="Ensure a device is connected and print its adb transport")
+    p_connect.add_argument("--pair", action="store_true", help="Prompt to pair if no device is found and stdin is a TTY")
+    p_connect.add_argument("--type", choices=["phone", "watch"], default="phone", help="Device type to connect")
+
+    p_pair = sub.add_parser("pair", help="Pair a new device using auto-discovered LAN mDNS")
+    p_pair.add_argument("--type", choices=["phone", "watch"], default="phone", help="Device type to connect after pairing")
+
+    p_taildrop = sub.add_parser("taildrop", help="Send a file to the online Android Tailscale peer via Taildrop")
+    p_taildrop.add_argument("file", help="Path to the file to send")
+
+    sub.add_parser("watch", help="Run continuously and auto-connect the phone whenever it appears")
+
+    args = parser.parse_args()
+    cmd = args.cmd or "connect"
+
+    if cmd == "taildrop":
+        sys.exit(0 if taildrop_file(args.file) else 1)
+    if cmd == "watch":
+        watch_loop()
+        return
+    if cmd == "pair":
+        if transport := pair_and_connect(args.type):
+            print(transport)
+            return
+        sys.exit(1)
+
+    # Default `connect` command
+    device_type = getattr(args, "type", "phone")
+    if transport := connect_device(device_type):
+        print(transport)
+        return
+    if getattr(args, "pair", False) and sys.stdin.isatty():
+        if transport := pair_and_connect(device_type):
+            print(transport)
+            return
+    else:
+        log(f"No {device_type} found. Run `adb-phone pair`")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

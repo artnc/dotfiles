@@ -118,223 +118,85 @@ function mp4 {
   echo 'Done!'
 }
 
-# Print the adb transport of the one connected device whose
-# ro.build.characteristics matches $1: "watch", or "phone" for anything that is
-# not a watch. Empty output and nonzero exit unless exactly one device matches
-function _adb_device_of_type {
-  local -r want="$1"
-  local serial hw characteristics match='' match_hw=''
-  # adb's mDNS auto-connect already surfaces paired devices in `adb devices`
-  # under their service name, so we just classify whatever is connected
-  while read -r serial; do
-    # </dev/null so that adb doesn't drain the loop's stdin (the device list)
-    read -r hw characteristics < <(adb -s "${serial}" shell 'echo $(getprop ro.serialno) $(getprop ro.build.characteristics)' </dev/null 2>/dev/null | tr -d '\r')
-    if [[ "${want}" == watch ]]; then
-      [[ "${characteristics}" == *watch* ]] || continue
-    else
-      [[ "${characteristics}" == *watch* ]] && continue
-    fi
-    # One device can have two connections (mDNS auto-connect plus `adb connect`
-    # by ip:port), so skip any whose hardware serial we already matched
-    [[ -n "${match}" && "${hw}" == "${match_hw}" ]] && continue
-    # A second distinct match means we can't tell them apart, so refuse to guess
-    [[ -n "${match}" ]] && return 1
-    match="${serial}" match_hw="${hw}"
-  done < <(adb devices | awk 'NR>1 && $2=="device" {print $1}')
-  [[ -n "${match}" ]] && print -r -- "${match}"
-}
-
-# Best-effort explicit connect for the rare case where adb's mDNS auto-connect
-# is off. If auto-connect is on, this adds a second connection to the same device
-# under its ip:port, which `_adb_device_of_type` dedupes. Tries every ip:port adb
-# advertises for the `_adb-tls-connect._tcp` service, so it doesn't depend on the
-# exact column layout of `adb mdns services`
-function _adb_mdns_connect {
-  local line tok
-  adb mdns services 2>/dev/null | while read -r line; do
-    [[ "${line}" == *_adb-tls-connect._tcp* ]] || continue
-    for tok in ${(z)line}; do
-      [[ "${tok}" == *:* ]] && adb connect "${tok}" >/dev/null 2>&1
-    done
-  done
-}
-
-# Fallback for LANs where adb's mDNS discovery finds nothing (e.g. a router that
-# drops multicast, or a phone that stops advertising because it wrongly thinks
-# that it's still connected). Scans the LAN's devices for open TCP ports in
-# Linux's ephemeral range, where wireless debugging's port lands, runs `adb
-# connect` on each, and disconnects the ones that don't come up as devices. Only
-# reaches devices that this machine has already paired with
-function _adb_scan_connect {
-  # Don't print job control messages for the background jobs below
+# Build a Gradle module's release APK while connecting to the device of type $1
+# ("phone" or "watch") in parallel, then install and launch it. Falls back to
+# Taildrop for phones when ADB isn't reachable (e.g. rebooted away from Wi-Fi)
+function _adb_deploy {
   setopt local_options no_monitor no_notify
-  local i target
+  local -r type="$1" task="$2" module="$3"
+  local -r addr_file="$(mktemp)"
+  local connect_pid=''
+  {
+    # Connect in parallel with the Gradle build so that an away-from-home
+    # Tailscale port scan overlaps build time
+    adb-phone connect --type "${type}" > "${addr_file}" &
+    connect_pid=$!
 
-  # Find the LAN interface and this machine's address on it. Use the main
-  # table's default route since `ip route get` picks Tailscale's exit node
-  local -ra route=(${(z)"$(ip -4 route show default | head -n 1)"})
-  local -r dev="${route[${route[(i)dev]}+1]}" src="${route[${route[(i)src]}+1]}"
-  [[ -n "${dev}" && -n "${src}" ]] || return 1
+    echo 'Building APK...'
+    JAVA_HOME="${JAVA_HOME:-/opt/android-studio/jbr}" ./gradlew "${task}" || return 1
 
-  # Ping every address in the /24 so that the device shows up in the neighbor
-  # table
-  for i in {1..254}; do
-    ping -c 1 -W 1 "${src%.*}.${i}" >/dev/null 2>&1 &
-  done
-  wait
-
-  # Scan the ephemeral ports (Linux's default `ip_local_port_range`) of the
-  # neighbors with randomized MAC addresses (i.e. the locally administered bit is
-  # set), which Android uses by default. Skipping other devices keeps the scan
-  # short. Over Wi-Fi, 4000 connections at a time with a 0.5 s timeout missed
-  # most of a phone's ports, but 1000 with 1.5 s found its port
-  local -ra targets=($(python3 -I -c '
-import asyncio, itertools, sys
-
-async def worker(targets):
-    for host, port in targets:
-        try:
-            _, w = await asyncio.wait_for(asyncio.open_connection(host, port), 1.5)
-            w.close()
-            print(f"{host}:{port}")
-        except Exception:
-            pass
-
-async def main():
-    targets = itertools.product(sys.argv[1:], range(32768, 61000))
-    await asyncio.gather(*(worker(targets) for _ in range(1000)))
-
-asyncio.run(main())
-' $(ip -4 neigh show dev "${dev}" | awk '/lladdr/ && $3 ~ /^.[26ae]/ {print $1}')))
-
-  # Try each open port as an adb endpoint, then drop the ones that didn't come up
-  for target in "${targets[@]}"; do
-    timeout 5 adb connect "${target}" >/dev/null 2>&1 &
-  done
-  wait
-  for target in "${targets[@]}"; do
-    [[ "$(adb -s "${target}" get-state 2>/dev/null)" == device ]] || adb disconnect "${target}" >/dev/null 2>&1
-  done
-}
-
-# Ensure a wireless-debugging device of type $1 ("watch" or "phone") is connected
-# over the LAN and print its adb transport on stdout. adb discovers paired
-# devices over mDNS on its own (ADB_MDNS_AUTO_CONNECT, on by default), so the
-# rotating ip:port never has to be entered - only a one-time pairing does
-function _adb_ensure {
-  local -r type="$1"
-  local found i
-
-  # Wait briefly for mDNS to surface the device (nudging a connect in case
-  # auto-connect is off), then classify it by type
-  for i in {1..10}; do
-    found="$(_adb_device_of_type "${type}")" && { print -r -- "${found}"; return 0; }
-    _adb_mdns_connect
-    sleep 0.5
-  done
-
-  # Scan the LAN in case mDNS discovery is what's broken
-  echo "No ${type} found over mDNS. Scanning the LAN for it..." >&2
-  _adb_scan_connect
-  found="$(_adb_device_of_type "${type}")" && { print -r -- "${found}"; return 0; }
-
-  # Nothing appeared: this machine has probably never paired with the device.
-  # Pairing is one-time
-  echo "No ${type} found. On the device: Settings > Developer options > Wireless debugging." >&2
-  local target code
-  if [[ "${type}" == phone ]]; then
-    # Pair by QR code like Android Studio does. The QR code holds a made-up
-    # service name and password, and scanning it makes the phone advertise a
-    # pairing service under that name over mDNS, which reveals its ip:port
-    local -r name="studio-${RANDOM}${RANDOM}"
-    code="${RANDOM}${RANDOM}${RANDOM}"
-    echo 'If this machine has never paired with it, open "Pair device with QR code" and scan:' >&2
-    qrencode -t ANSIUTF8 "WIFI:T:ADB;S:${name};P:${code};;" >&2
-    local line tok
-    for i in {1..120}; do
-      line="$(adb mdns services 2>/dev/null | grep -F "${name}" | grep -F _adb-tls-pairing._tcp)"
-      for tok in ${(z)line}; do
-        [[ "${tok}" == *:* ]] && target="${tok}"
-      done
-      [[ -n "${target}" ]] && break
-      sleep 0.5
-    done
-    if [[ -z "${target}" ]]; then
-      echo 'Timed out waiting for the scan. Is the phone on the same Wi-Fi as this machine?' >&2
+    # Scope to the AGP output dir so that the search skips the huge
+    # build/intermediates tree
+    local -r apk="$(find "${module}/build/outputs/apk" -path '*release*' -name '*.apk' -print -quit)"
+    if [[ -z "${apk}" ]]; then
+      echo "No release APK found in ${module}" >&2
       return 1
     fi
-  else
-    # Watches have no camera, so pair with the code shown on the watch instead
-    echo 'If this machine has never paired with it, open "Pair device with pairing code" and enter:' >&2
-    local host pair_port
-    read "host?Device IP address (top of the Wireless debugging screen): "
-    read "pair_port?Pairing port: "
-    read "code?Pairing code: "
-    target="${host}:${pair_port}"
-  fi
-  # Send adb's output to stderr since callers capture stdout as the transport
-  adb pair "${target}" "${code}" >&2 || return 1
 
-  # After pairing, mDNS auto-connect should bring it online within a few seconds
-  for i in {1..20}; do
-    found="$(_adb_device_of_type "${type}")" && { print -r -- "${found}"; return 0; }
-    _adb_mdns_connect
-    sleep 0.5
-  done
-  echo "Paired but no ${type} came online; is Wireless debugging still enabled?" >&2
-  return 1
+    local addr=''
+    if wait "${connect_pid}"; then
+      addr="$(< "${addr_file}")"
+    fi
+    connect_pid=''
+
+    # Fall back to Taildrop for phones (e.g. rebooted on cellular without Wi-Fi)
+    # or interactive pairing for watches
+    if [[ -z "${addr}" ]]; then
+      if [[ "${type}" == phone ]] && adb-phone taildrop "${apk}"; then
+        echo "ADB unavailable. Sent ${apk} via Taildrop (tap the notification on your phone to install)" >&2
+        return 0
+      fi
+      addr="$(adb-phone connect --type "${type}" --pair)" || return 1
+    fi
+
+    echo "Installing ${apk}..."
+    adb -s "${addr}" install -r --user 0 "${apk}" || return 1
+    REPLY="${addr}"
+    # Quit at the first applicationId line so that sed skips the rest of the file
+    local -r pkg="$(sed -nE '/applicationId =/{s/.*applicationId = "([^"]+)".*/\1/p;q;}' "${module}/build.gradle.kts")"
+    if [[ -n "${pkg}" ]]; then
+      echo 'Launching app...'
+      # Launch via monkey's LAUNCHER intent rather than `am start -n pkg/activity`:
+      # the wear activity lives in a `.wear` namespace, not under the applicationId,
+      # so a relative component would resolve to the wrong class
+      adb -s "${addr}" shell monkey -p "${pkg}" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    fi
+  } always {
+    if [[ -n "${connect_pid}" ]]; then
+      kill "${connect_pid}" 2>/dev/null || true
+      wait "${connect_pid}" 2>/dev/null || true
+    fi
+    rm -f "${addr_file}"
+  }
 }
 
-# Build a Gradle module's release APK and install+launch it on a connected
-# device. $1 = device addr (ip:port). $2 = Gradle task. $3 = module dir, which is
-# also where the release APK and the module's applicationId live
-function _adb_deploy {
-  local -r addr="$1" task="$2" module="$3"
-  echo 'Building APK...'
-  JAVA_HOME="${JAVA_HOME:-/opt/android-studio/jbr}" ./gradlew "${task}" || return 1
-  # Scope to the AGP output dir so that the search skips the huge
-  # build/intermediates tree
-  local -r apk="$(find "${module}/build/outputs/apk" -path '*release*' -name '*.apk' -print -quit)"
-  if [[ -z "${apk}" ]]; then
-    echo "No release APK found in ${module}" >&2
-    return 1
-  fi
-  echo "Installing ${apk}..."
-  adb -s "${addr}" install -r --user 0 "${apk}" || return 1
-  # Quit at the first applicationId line so that sed skips the rest of the file
-  local -r pkg="$(sed -nE '/applicationId =/{s/.*applicationId = "([^"]+)".*/\1/p;q;}' "${module}/build.gradle.kts")"
-  if [[ -n "${pkg}" ]]; then
-    echo 'Launching app...'
-    # Launch via monkey's LAUNCHER intent rather than `am start -n pkg/activity`:
-    # the wear activity lives in a `.wear` namespace, not under the applicationId,
-    # so a relative component would resolve to the wrong class
-    adb -s "${addr}" shell monkey -p "${pkg}" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  fi
-}
-
-# Deploy this Android project's phone app over LAN wireless debugging. Connect to
-# the device's LAN IP directly. Set a DHCP reservation to keep that IP stable
+# Deploy this Android project's phone app over wireless debugging (LAN or
+# Tailscale), falling back to Taildrop if ADB isn't reachable
 function phone {
-  local addr
-  addr="$(_adb_ensure phone)" || return 1
-  _adb_deploy "${addr}" :app:assembleRelease app
+  _adb_deploy phone :app:assembleRelease app
 }
 
 # Deploy this Android project's Wear OS app over LAN wireless debugging
 function wear {
-  local addr
-  addr="$(_adb_ensure watch)" || return 1
-  _adb_deploy "${addr}" :wear:assembleRelease wear
+  _adb_deploy watch :wear:assembleRelease wear
 }
 
 # Deploy the watch-face repo's WFF watch face over LAN wireless debugging and
 # make it the active watch face
 function watchface {
-  local addr
-  addr="$(_adb_ensure watch)" || return 1
-  _adb_deploy "${addr}" :watchface:assembleRelease watchface || return 1
+  _adb_deploy watch :watchface:assembleRelease watchface || return 1
   echo 'Activating watch face...'
-  adb -s "${addr}" shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId com.chaidarun.watchface >/dev/null
+  adb -s "${REPLY}" shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId com.chaidarun.watchface >/dev/null
 }
 
 # Send files/folders (default: clipboard contents) to an rsync destination,

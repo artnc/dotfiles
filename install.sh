@@ -174,6 +174,7 @@ else
   merge_ini keepassxc/keepassxc.ini ~/.config/keepassxc/keepassxc.ini
   ensure_symlink sway ~/.config/sway
   ensure_symlink swaylock ~/.config/swaylock
+  ensure_symlink systemd/adb-phone.service ~/.config/systemd/user/adb-phone.service
   ensure_symlink systemd/git-fetch.service ~/.config/systemd/user/git-fetch.service
   ensure_symlink systemd/git-fetch.timer ~/.config/systemd/user/git-fetch.timer
   ensure_symlink waybar ~/.config/waybar
@@ -188,6 +189,7 @@ fi
 if [[ -n ${CODESPACES:-} ]]; then
   ensure_symlink . ~/git/dotfiles
 fi
+ensure_symlink adb/adb-phone ~/.local/bin/adb-phone
 ensure_symlink antigravity/hooks.json ~/.gemini/config/hooks.json
 ensure_symlink antigravity/keybindings.json ~/.gemini/antigravity-cli/keybindings.json
 ensure_symlink antigravity/mcp_config.json ~/.gemini/config/mcp_config.json
@@ -398,6 +400,7 @@ if command -v pacman > /dev/null && [[ -z ${CODESPACES:-} ]]; then
 --system systemd-resolved.service
 --system tailscaled.service
 --system upower.service
+--user adb-phone.service
 --user git-fetch.timer
 --user ssh-agent.socket
 --user syncthing.service
