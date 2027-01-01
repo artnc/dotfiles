@@ -4,10 +4,12 @@ bell-audio-path = /System/Library/Sounds/Glass.aiff
 config-file = config-base
 font-size = 12
 font-thicken = true
-# Send the working Alt+arrow shortcuts so that Ctrl+Tab navigation survives tmux
+# Emit CSI-u for Ctrl+Shift+T and Ctrl+(Shift+)Tab on macOS (Linux keeps them
+# for Ghostty tabs) so that tmux can route them to micro and OpenCode
 # https://opencode.ai/v2/docs/cli/keybinds#sessions
-keybind = ctrl+shift+tab=csi:1;3A
-keybind = ctrl+tab=csi:1;3B
+keybind = ctrl+shift+t=csi:116;6u
+keybind = ctrl+shift+tab=csi:9;6u
+keybind = ctrl+tab=csi:9;5u
 # Disable Ghostty's other tab shortcuts so that terminal apps can use these keys
 keybind = super+1=unbind
 keybind = super+2=unbind

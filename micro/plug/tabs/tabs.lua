@@ -1,12 +1,14 @@
 -- VSCode-style tab management:
 --   * opening a file reuses the current buffer when it's blank, else a new tab
+--   * Ctrl-P (fuzzyopen) and Ctrl-Shift-F (fuzzygrep) find files/text via rg+fzf
 --   * Ctrl-W (smartquit) closes the tab, quitting micro on the last blank tab
---   * Ctrl-Shift-T (reopentab) reopens the most recently closed tab
+--   * Alt-Shift-T / Ctrl-Shift-T (reopentab) reopens the most recently closed tab
 local micro = import("micro")
 local config = import("micro/config")
 local buffer = import("micro/buffer")
 local shell = import("micro/shell")
 local os = import("os")
+local filepath = import("path/filepath")
 
 -- Stack of closed tabs ({abs, path, x, y}), most recent last, for reopentab
 local closed = {}
@@ -74,30 +76,62 @@ local function remember(bp)
   closed[#closed + 1] = {abs = bp.Buf.AbsPath, path = bp.Buf.Path, x = bp.Cursor.Loc.X, y = bp.Cursor.Loc.Y}
 end
 
--- True when some tab or split currently shows the file at absolute path abs.
--- luar-wrapped Go slices are 1-indexed and don't support ipairs
-local function isOpen(abs)
+-- Return the 1-based tab and pane indices showing the file at absolute path
+-- abs, or nil. luar-wrapped Go slices are 1-indexed and don't support ipairs
+local function findOpenTab(abs)
   local tabs = micro.Tabs().List
   for i = 1, #tabs do
     local panes = tabs[i].Panes
     for j = 1, #panes do
       if panes[j].Buf ~= nil and panes[j].Buf.AbsPath == abs then
-        return true
+        return i, j
       end
     end
   end
-  return false
+  return nil
 end
 
--- Ctrl-Shift-T: reopen the most recently closed tab at its old cursor position,
--- like VSCode. Skip entries whose file is open again (the close was canceled, or
--- the user reopened it by hand) or has since been deleted (e.g. a discarded
--- scratch buffer, whose hidden file is removed on close)
+-- Ctrl-Shift-F find in files: live ripgrep inside fzf, then jump to the matched
+-- file, line, and column. `--disabled` delegates filtering to `rg` so that
+-- typing queries the repo live without loading every line into memory
+local function fuzzyGrep(bp)
+  local output, err = shell.RunInteractiveShell("sh -c 'fzf --ansi --disabled --delimiter=: --layout=reverse --prompt=\"grep> \" --bind \"change:reload:test -n {q} && rg --column --line-number --no-heading --color=always --smart-case --hidden --glob=!.git -- {q} || true\" < /dev/null'", false, true)
+  if err ~= nil or output == "" then
+    return
+  end
+  local file, line, col = output:match("^(.-):(%d+):(%d+):")
+  if file == nil then
+    return
+  end
+  -- Reuse an already-open tab/split instead of opening a duplicate
+  local abs, absErr = filepath.Abs(file)
+  local tabIdx, paneIdx
+  if absErr == nil and abs ~= "" then
+    tabIdx, paneIdx = findOpenTab(abs)
+  end
+  if tabIdx == nil then
+    smartOpen(bp, file)
+  else
+    micro.Tabs():SetActive(tabIdx - 1)
+    micro.Tabs().List[tabIdx]:SetActive(paneIdx - 1)
+  end
+  local pane = micro.CurPane()
+  pane.Cursor:GotoLoc(buffer.Loc(tonumber(col) - 1, tonumber(line) - 1))
+  pane.Cursor:Relocate()
+  pane:Relocate()
+  pane:Center()
+end
+
+-- Ctrl-Shift-T / Alt-Shift-T: reopen the most recently closed tab at its old
+-- cursor position, like VSCode. Skip entries whose file is open again (the
+-- close was canceled, or the user reopened it by hand) or has since been
+-- deleted (e.g. a discarded scratch buffer, whose hidden file is removed on
+-- close)
 local function reopenTab(bp)
   while #closed > 0 do
     local e = table.remove(closed)
     local _, err = os.Stat(e.abs)
-    if err == nil and not isOpen(e.abs) then
+    if err == nil and findOpenTab(e.abs) == nil then
       -- smartOpen may switch to a new tab, so fetch the pane it landed in
       smartOpen(bp, e.path)
       local pane = micro.CurPane()
@@ -157,6 +191,7 @@ function init()
   -- Override the builtin open/tab commands so that manual usage is smart too
   config.MakeCommand("open", openCmd, buffer.FileComplete)
   config.MakeCommand("tab", tabCmd, buffer.FileComplete)
+  config.MakeCommand("fuzzygrep", fuzzyGrep, config.NoComplete)
   config.MakeCommand("fuzzyopen", fuzzyOpen, config.NoComplete)
   config.MakeCommand("smartquit", smartquit, config.NoComplete)
   config.MakeCommand("reopentab", reopenTab, config.NoComplete)

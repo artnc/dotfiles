@@ -6,6 +6,17 @@ confirm-close-surface = false
 cursor-style = bar
 cursor-style-blink = true
 font-family = "DejaVu Sans Mono"
+# Send 0x1f (`CtrlUnderscore`) for Ctrl+/ so that micro's comment toggle works
+# across Dvorak, Linux, and macOS
+keybind = ctrl+/=text:\x1f
+# Emit standard CSI-u for shortcuts that mosh prevents from negotiating and
+# that tmux forwards to micro
+keybind = ctrl+enter=csi:13;5u
+keybind = ctrl+shift+d=csi:100;6u
+keybind = ctrl+shift+enter=csi:13;6u
+keybind = ctrl+shift+f=csi:102;6u
+keybind = ctrl+shift+k=csi:107;6u
+keybind = ctrl+shift+p=csi:112;6u
 # Rename tabs without clicking
 keybind = ctrl+shift+r=prompt_tab_title
 # Only integration feature I'd want is `cursor` which doesn't work in tmux
